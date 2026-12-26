@@ -1,0 +1,53 @@
+# Nashorn Java 宿主性能基准
+
+[本次结果、修复归因和原始数据](results/README.md)
+
+从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
+
+## 复跑
+
+```bash
+# 首次构建。已存在的快照目录不会被覆盖，重复测量可跳过此步骤。
+bash test/performance/prepare.sh 386bda08 6c750c8a 17db2347 7a397c7d
+
+# 上游与修改版全量对比
+python test/performance/measure.py 386bda08 6c750c8a
+python test/performance/summary.py build/perf/comparison.csv 386bda08 6c750c8a
+
+# 中间版本，用于定位退化开始的提交
+python test/performance/measure.py 17db2347 7a397c7d '.*(objectLiteral|primitiveGetter|oneHole256|twoHoles4096)$'
+python test/performance/summary.py build/perf/history.csv 17db2347 7a397c7d
+
+# 对波动较大的三项延长预热。先保存全量 CSV，这一步会覆盖 A、B 的 JMH 工作文件。
+python test/performance/measure.py 386bda08 6c750c8a '.*(evalCompiled|dense4096|listRemove)$' -wi 6 -w 600ms -i 6 -r 500ms
+python test/performance/summary.py build/perf/recheck.csv 386bda08 6c750c8a
+
+# 在独立进程内测量保留编译脚本时的内存增量
+python test/performance/measure.py 386bda08 6c750c8a --footprint > build/perf/footprint.csv
+```
+
+仅需更新 JMH 工具时，执行 `bash test/performance/prepare.sh`。比较新提交时，先用 prepare.sh 构建新哈希，再把命令中的对应哈希替换成新值。每轮的 JMH JSON 和日志位于 `build/perf/<轮次>-<提交>.json` 和同名 .log。相同轮次和哈希会覆盖旧结果，改变筛选条件前请先导出 CSV。
+
+只查看已保存的采样数据时，可用 `python test/performance/summary.py test/performance/results/comparison.csv`。CSV 保存每次正式迭代的耗时及分配量，未做异常值剔除。
+
+## 如何解读
+
+- 顺序为 A、B、B、A。每轮每项单独启动 JVM，单线程、G1、固定 512 MiB 堆，预热 4 × 400 ms，测量 5 × 400 ms。JMH 使用 AverageTime 和 gc profiler。不要同时运行其他压测或构建。
+- 表中每项取两轮共 10 个迭代均值的中位数。时间变化为 B/A − 1，正值代表更慢。B2/A1 与 B3/A4 列分别使用相邻两轮各自的中位数计算变化。两组方向相反时，优先增加独立 JVM 数量。10 个迭代并非 10 个独立进程。
+- B/op 是单位操作新分配的堆字节数，不能据此推断泄漏或最大驻留内存。CompiledFootprint 先编译 512 个不同脚本预热，在强引用保留额外 1,024 个编译结果前后各请求 GC 并读取堆及 Metaspace 用量。脚本不执行，包含引擎缓存和 JVM 自身变化，适合比较量级。
+
+| 用例 | 单次操作 |
+|---|---|
+| compileUnique | 同一引擎编译带新数字后缀的 ES5 小脚本，包含源码拼接、数组字面量和函数，不执行 |
+| compileCached | 重复编译完全相同的源码，允许引擎命中默认缓存 |
+| evalCompiled | 重复执行已编译的数组构造及加法脚本，含一次 JSR-223 eval |
+| javaCall | JS 循环调用同一 Java 实例的 add(int,int)，允许 JIT 内联 |
+| objectLiteral | 新建有两个字段的对象并写入已有数组，确保对象逃逸 |
+| primitiveGetter | 读取 String.prototype 上的自定义 getter |
+| dense256 / dense4096 | JS 整数数组通过 Java.to 转为 int[] |
+| oneHole256 | 从稠密整数数组删除下标 64，再测 Java.to |
+| twoHoles256 / twoHoles4096 | 删除下标 64 和 192，再测 Java.to |
+| fromJava256 | 通过 Java.from 复制 Java int[] 到 JS 数组 |
+| listRemove | Java 对四元素 JS 列表视图删除尾元素后加回，计为一对操作 |
+
+javaCall、objectLiteral 和 primitiveGetter 每次 eval 循环 128 次，JMH 已按单次循环折算，包含循环成本。数组转换计整次 eval，输入准备和删除操作不计时。两端都在测量前校验输出。含空位的输入使用整数底层存储，确保旧版也能返回相同结果，不把旧版抛异常的场景计入速度比较。
