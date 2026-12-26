@@ -62,6 +62,14 @@ public class NashornBenchmark {
                 script = compiler.compile(loop("sum+='x'.score;"));
                 check(3 * BATCH);
             }
+            case "primitiveMissing" -> {
+                script = compiler.compile(loop("if ('x'.score === undefined) sum+=i;"));
+                check(BATCH * (BATCH - 1) / 2);
+            }
+            case "primitiveJavaMember" -> {
+                script = compiler.compile(loop("sum+='x'.hashCode();"));
+                check(120 * BATCH);
+            }
             case "listRemove" -> {
                 list = (List<Object>)engine.eval("Java.to([1,2,3,4], 'java.util.List')");
                 if (!listRemove().equals(4) || list.size() != 4) {
@@ -116,6 +124,8 @@ public class NashornBenchmark {
     @Benchmark @OperationsPerInvocation(BATCH) public Object javaCall() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object objectLiteral() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object primitiveGetter() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object primitiveMissing() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object primitiveJavaMember() throws Exception { return script.eval(); }
     @Benchmark public Object dense256() throws Exception { return script.eval(); }
     @Benchmark public Object dense4096() throws Exception { return script.eval(); }
     @Benchmark public Object oneHole256() throws Exception { return script.eval(); }

@@ -55,6 +55,57 @@ import org.testng.annotations.Test;
 public class ScopeTest {
 
     @Test
+    public void missingPrimitivePropertyAcrossGlobals() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        engine.eval("[String, Number, Boolean].forEach(function(t) {" +
+                "Object.defineProperty(t.prototype, 'score', {get:function(){return 42}}) })");
+        final CompiledScript read = ((Compilable)engine).compile(
+                "[String(''.score), String((1).score), String(false.score)].join(',')");
+        assertEquals(read.eval(), "42,42,42");
+        final Bindings missing = engine.createBindings();
+        final Bindings inherited = engine.createBindings();
+        engine.eval("Object.prototype.score = 7", inherited);
+        for (int i = 0; i < 20; i++) {
+            assertEquals(read.eval(missing), "undefined,undefined,undefined");
+            assertEquals(read.eval(), "42,42,42");
+            assertEquals(read.eval(inherited), "7,7,7");
+        }
+        engine.eval("Object.prototype.score = 8", missing);
+        assertEquals(read.eval(missing), "8,8,8");
+        assertEquals(read.eval(), "42,42,42");
+    }
+
+    @Test
+    public void missingPrimitivePropertyThenDefined() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final CompiledScript read = ((Compilable)engine).compile("String(''.score)");
+        assertEquals(read.eval(), "undefined");
+        engine.eval("Object.defineProperty(String.prototype, 'score', {configurable:true, get:function(){return 9}})");
+        assertEquals(read.eval(), "9");
+        engine.eval("delete String.prototype.score");
+        assertEquals(read.eval(), "undefined");
+        engine.eval("Object.prototype.score = 3");
+        assertEquals(read.eval(), "3");
+        engine.eval("delete Object.prototype.score");
+        assertEquals(read.eval(), "undefined");
+    }
+
+    @Test
+    public void primitiveJavaMemberFallback() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final CompiledScript read = ((Compilable)engine).compile(
+                "function readBytes(s) { return s.getBytes('UTF-8')[0] } " +
+                "var suffix = 'bc'; readBytes('a' + suffix) + ',' + readBytes('def')");
+        assertEquals(read.eval(), "97,100");
+        final Bindings other = engine.createBindings();
+        engine.eval("String.prototype.getBytes = function(){return [42]}", other);
+        assertEquals(read.eval(other), "42,42");
+        assertEquals(read.eval(), "97,100");
+        engine.eval("delete String.prototype.getBytes", other);
+        assertEquals(read.eval(other), "97,100");
+    }
+
+    @Test
     public void primitiveGetterAfterSecondGlobal() throws ScriptException {
         final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
         final String define = "function install(p, value) { Object.defineProperty(p, 'score', " +

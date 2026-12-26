@@ -30,6 +30,7 @@ import static org.openjdk.nashorn.internal.lookup.Lookup.MH;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.invoke.SwitchPoint;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.function.Supplier;
@@ -50,6 +51,7 @@ import jdk.dynalink.linker.support.DefaultInternalObjectFilter;
 import jdk.dynalink.linker.support.Lookup;
 import jdk.dynalink.linker.support.SimpleLinkRequest;
 import org.openjdk.nashorn.api.scripting.ScriptUtils;
+import org.openjdk.nashorn.internal.objects.Global;
 import org.openjdk.nashorn.internal.runtime.ConsString;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
@@ -77,12 +79,15 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
     private static final MethodHandle EXPORT_ARGUMENT;
     private static final MethodHandle IMPORT_RESULT;
     private static final MethodHandle FILTER_CONSSTRING;
+    private static final MethodHandle GET_GLOBAL;
 
     static {
         final Lookup lookup  = new Lookup(MethodHandles.lookup());
         EXPORT_ARGUMENT      = lookup.findOwnStatic("exportArgument", Object.class, Object.class);
         IMPORT_RESULT        = lookup.findOwnStatic("importResult", Object.class, Object.class);
         FILTER_CONSSTRING    = lookup.findOwnStatic("consStringFilter", Object.class, Object.class);
+        GET_GLOBAL           = MH.asType(lookup.findStatic(Context.class, "getGlobal", MethodType.methodType(Global.class)),
+                MethodType.methodType(Object.class));
     }
 
     // cache of @FunctionalInterface method of implementor classes
@@ -108,7 +113,7 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
             final Object[] arguments = linkRequest.getArguments();
             arguments[0] = "";
             final LinkRequest forgedLinkRequest = linkRequest.replaceArguments(desc, arguments);
-            final GuardedInvocation invocation = getGuardedInvocation(beansLinker, forgedLinkRequest, linkerServices);
+            final GuardedInvocation invocation = linkBean(forgedLinkRequest, linkerServices);
             // If an invocation is found we add a filter that makes it work for both Strings and ConsStrings.
             return invocation == null ? null : invocation.filterArguments(0, FILTER_CONSSTRING);
         }
@@ -153,7 +158,37 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
                 return gi.replaceMethods(calleeToThis, gi.getGuard());
             }
         }
-        return getGuardedInvocation(beansLinker, linkRequest, linkerServices);
+        return linkBean(linkRequest, linkerServices);
+    }
+
+    private GuardedInvocation linkBean(final LinkRequest request, final LinkerServices services) throws Exception {
+        GuardedInvocation link = getGuardedInvocation(beansLinker, request, services);
+        final Object self = request.getReceiver();
+        final CallSiteDescriptor desc = request.getCallSiteDescriptor();
+        if (link == null || self == null || !NashornPrimitiveLinker.canLinkTypeStatic(self.getClass()) ||
+                NashornCallSiteDescriptor.getStandardOperation(desc) != StandardOperation.GET) {
+            return link;
+        }
+        final String name = NashornCallSiteDescriptor.getOperand(desc);
+        if (name == null) {
+            return link;
+        }
+
+        // A Java member (including the undefined fallback) is visible only while
+        // the named property is absent from this global's primitive prototype chain.
+        final Global global = Context.getGlobal();
+        final ScriptObject wrapper = (ScriptObject)global.wrapAsObject(self);
+        for (final SwitchPoint sp : wrapper.getProtoSwitchPoints(name, null)) {
+            link = link.addSwitchPoint(sp);
+        }
+        final SwitchPoint singleGlobal = Context.getContext().getSingleGlobalSwitchPoint(
+                NashornCallSiteDescriptor.getLookupInternal(desc).lookupClass());
+        if (singleGlobal != null) {
+            return link.addSwitchPoint(singleGlobal);
+        }
+        final MethodHandle globalGuard = MH.dropArguments(
+                MethodHandles.filterReturnValue(GET_GLOBAL, NashornGuards.getIdentityGuard(global)), 0, Object.class);
+        return link.replaceMethods(link.getInvocation(), NashornGuards.combineGuards(link.getGuard(), globalGuard));
     }
 
     /**

@@ -110,6 +110,33 @@ public class ArrayConversionTest {
     }
 
     @Test
+    public void deletedRangeAfterPop() throws ScriptException {
+        final String array = "(function(){var a=[1,2,3]; delete a[2]; a.pop(); return a})()";
+        assertArrayEquals(new int[] { 1, 2 }, (int[])e.eval("Java.to(" + array + ", 'int[]')"));
+        assertTrue(Arrays.equals(new double[] { 1, 2 }, (double[])e.eval("Java.to(" + array + ", 'double[]')")));
+        assertArrayEquals(new Integer[] { 1, 2 }, (Integer[])e.eval("Java.to(" + array + ", 'java.lang.Integer[]')"));
+        assertArrayEquals(new Object[] { 1, 2 }, (Object[])e.eval("Java.to(" + array + ", 'java.lang.Object[]')"));
+    }
+
+    @Test
+    public void shortenedDeletedRange() throws ScriptException {
+        final String start = "(function(){var a=[1,2,3,4]; delete a[2]; delete a[3]; ";
+        for (final String shorten : new String[] { "a.pop()", "a.length=3", "a=a.slice(0,3)" }) {
+            final String array = start + shorten + "; return a})()";
+            assertArrayEquals(new Integer[] { 1, 2, null }, (Integer[])e.eval(
+                    "Java.to(" + array + ", 'java.lang.Integer[]')"));
+        }
+        assertArrayEquals(new Integer[] { 1, 2, 7 }, (Integer[])e.eval(
+                "Java.to(" + start + "a.pop(); a.pop(); a.push(7); return a})(), 'java.lang.Integer[]')"));
+        assertArrayEquals(new Integer[] { null, 2 }, (Integer[])e.eval(
+                "Java.to(" + start + "a.pop(); a.pop(); delete a[0]; return a})(), 'java.lang.Integer[]')"));
+        assertArrayEquals(new Integer[] { 3, 4 }, (Integer[])e.eval(
+                "Java.to((function(){var a=[1,2,3,4]; delete a[0]; return a.slice(2)})(), 'java.lang.Integer[]')"));
+        assertArrayEquals(new Object[0], (Object[])e.eval(
+                "Java.to(" + start + "while(a.length) a.pop(); return a})(), 'java.lang.Object[]')"));
+    }
+
+    @Test
     public void deletedPrimitiveArrayCopies() throws ScriptException {
         for (final String type : new String[] { "int", "double" }) {
             final boolean ints = type.equals("int");

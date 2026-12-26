@@ -51,6 +51,16 @@ ant -k -f test/relocation/build.xml verify
 
 泛型测试通过反射确认 javac 为 StringMapper 生成了参数擦除和协变返回值的桥接方法。用例对比 Java 直接调用、JS 显式签名和动态重载，并从具体类与泛型接口两端调用 Java.extend 产生的适配器。
 
+## 15.7.10 兼容性回归
+
+用同一批测试回测 15.7.9，以下六项均失败。15.7.10 的原包、Maven Shade 和 Gradle Shadow 每组 383 项全部通过。
+
+- `missingPrimitivePropertyAcrossGlobals` 让同一编译结果在 getter、缺失属性和继承数据属性三种上下文间轮换，检验字符串、数字和布尔值。随后在缺失属性的上下文中新增属性并再次读取。
+- `missingPrimitivePropertyThenDefined` 在单上下文中先读缺失属性，再增删 String.prototype 上的 getter 和 Object.prototype 上的数据属性。
+- `primitiveJavaMemberFallback` 用拼接字符串和普通字符串调用 Java 的 getBytes，在另一上下文添加同名 JS 方法后，再删除并恢复 Java 调用。
+- `negativeIndexDoesNotReadLength` 用会抛错的 length getter 确认负索引删除直接抛出 IndexOutOfBoundsException。
+- `deletedRangeAfterPop` 和 `shortenedDeletedRange` 覆盖删除尾部后 pop、修改 length、切片、再次删除、追加及清空，验证 Java 基本类型和引用类型数组的边界与空位。
+
 ## 复用的 28 个测试类
 
 源码位于 [Java 成员访问](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/)、[脚本 API](../nashorn/src/org/openjdk/nashorn/api/scripting/test/)、[运行时](../nashorn/src/org/openjdk/nashorn/internal/runtime/test/) 和 [适配器](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/)。
@@ -63,11 +73,11 @@ ant -k -f test/relocation/build.xml verify
 | StringAccessTest | 8 | 字符串字段和数组 | 代理对、空串与 null 往返 |
 | ObjectAccessTest | 8 | Java 对象字段、对象数组 | 同名异加载器类型赋值、对象身份 |
 | MethodAccessTest | 59 | 构造、静态与实例方法、重载、混合可变参数、嵌套回调、受检异常与恢复、泛型桥接 | 多层泛型继承 |
-| ArrayConversionTest | 12 | 一维与多维数组、稀疏数组跨位图边界的空位与副本独立性、布尔值、List、精确小数、转换异常与重试、歧义及可变参数 | 大型稀疏数组的内存开销 |
+| ArrayConversionTest | 14 | 一维与多维数组、稀疏数组缩短与切片、跨位图边界的空位与副本独立性、布尔值、List、精确小数、转换异常与重试、歧义及可变参数 | 大型稀疏数组的内存开销 |
 | ConsStringTest（javaaccess） | 3 | 拼接字符串传入 Java、镜像和对象数组 | 同一调用点交替使用 String 与拼接结果 |
 | InvocableTest | 21 | 函数和方法调用、跨引擎拒绝、上下文切换、接口、默认方法、变参、异常 | 代理生命周期、跨线程回调时上下文恢复 |
 | ScriptEngineTest | 43 | 工厂、eval、编译、跨上下文复用、参数、事件、输出、函数式接口、嵌套异常恢复、Map、List 和 Set | 多层异步回调 |
-| ScopeTest | 31 | 多全局对象、Bindings、访问器、跨上下文字面量原型隔离、创建第二个全局对象后字符串、数字和布尔值的 getter 切换、递归 eval、并发读写和子线程异常传递 | 动态属性名访问 |
+| ScopeTest | 34 | 多全局对象、Bindings、访问器、跨上下文字面量原型隔离、基本类型 getter 与缺失属性切换、Java 方法回退、递归 eval、并发读写和子线程异常传递 | 动态属性名访问 |
 | MultipleEngineTest | 3 | 双向变量及原型隔离、同名类与接口隔离、模拟插件卸载 | 真实插件热重载 |
 | ScriptObjectMirrorTest | 14 | 反射、构造、成员、缓冲区、转换、this、跨全局对象参数解包和调用方数组独立性 | 跨引擎传递嵌套镜像及身份一致性 |
 | PluggableJSObjectTest | 7 | 命名与索引访问、调用、构造、迭代、内部对象隐藏 | 成员访问器抛错后的恢复 |
@@ -80,7 +90,7 @@ ant -k -f test/relocation/build.xml verify
 | TrustedScriptEngineTest | 17 | 自定义加载器、工厂选项、同名脚本、全局对象、ClassFilter、工作线程 Global 恢复 | 跨线程回调 |
 | JDK_8078414_Test | 5 | 镜像可转换和不可转换的类型 | 多层容器中的转换边界 |
 | JDK_8081015_Test | 4 | JS 数组转换到 Collection、Deque、List、Queue | Set 的显式转换契约、只读集合 |
-| AddAndRemoveOnListAdapterOutsideOfJavaScriptContextTest | 10 | 离开 JS 上下文后增删、首尾操作、空集合边界、迭代器、子列表和重复值删除 | 并发访问边界 |
+| AddAndRemoveOnListAdapterOutsideOfJavaScriptContextTest | 11 | 离开 JS 上下文后增删、首尾操作、空集合与负索引边界、迭代器、子列表和重复值删除 | 并发访问边界 |
 | JDK_8186807_Test | 1 | JS 函数传给 JSObject 时包装为镜像 | 异常回调中的镜像和上下文恢复 |
 | [DynamicLinkerFactoryTest](../nashorn/src/org/openjdk/dynalink/test/DynamicLinkerFactoryTest.java) | 2 | 通过 Dynalink 导出的链接器读取 JSObject 和镜像属性 | 在隔离加载器下发现服务 |
 | JSTypeTest | 7 | 原始值识别、布尔、数值、字符串及有符号和无符号转换 | Java 自定义 Number 子类边界 |
@@ -88,7 +98,7 @@ ant -k -f test/relocation/build.xml verify
 
 ## 原脚本和其他测试提供的补充覆盖
 
-以下为源码审查，未计入上述 377 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
+以下为源码审查，未计入上述 383 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
 
 | 场景 | 代表用例及验证内容 |
 | --- | --- |
@@ -104,4 +114,4 @@ ant -k -f test/relocation/build.xml verify
 
 ## 优先补测与判读
 
-**跟踪原型隔离。** 更换 Number 和 Boolean 原型的 getter，验证同一编译结果在多个全局对象间切换时的读取结果。
+**跟踪原型隔离。** 现有测试已覆盖基本类型固定属性名的跨上下文切换。后续可检查动态属性名与固定属性名在原型反复变化时是否返回相同的值。

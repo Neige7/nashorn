@@ -106,6 +106,14 @@ public class AddAndRemoveOnListAdapterOutsideOfJavaScriptContextTest {
     }
 
     @Test(expectedExceptions = IndexOutOfBoundsException.class)
+    public void negativeIndexDoesNotReadLength() throws ScriptException {
+        final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine();
+        final List<?> list = (List<?>)engine.eval(
+                "Java.to({get length(){throw new Error('unexpected length read')}}, 'java.util.List')");
+        list.remove(-1);
+    }
+
+    @Test(expectedExceptions = IndexOutOfBoundsException.class)
     public void removeFromEmptyList() throws ScriptException {
         final List<Object> list = getListAdapter();
         list.clear();

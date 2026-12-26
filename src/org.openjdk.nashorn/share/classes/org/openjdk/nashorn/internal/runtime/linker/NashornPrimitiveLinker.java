@@ -57,7 +57,7 @@ final class NashornPrimitiveLinker implements TypeBasedGuardingDynamicLinker, Gu
         return canLinkTypeStatic(type);
     }
 
-    private static boolean canLinkTypeStatic(final Class<?> type) {
+    static boolean canLinkTypeStatic(final Class<?> type) {
         return type == String.class || type == Boolean.class || type == ConsString.class || type == Integer.class
                 || type == Double.class || type == Float.class || type == Short.class || type == Byte.class
                 || type == Symbol.class;

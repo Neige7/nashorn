@@ -67,11 +67,8 @@ final class DeletedRangeArrayFilter extends ArrayFilter {
     public Object[] asObjectArray() {
         final Object[] value = super.asObjectArray();
 
-        if (lo < Integer.MAX_VALUE) {
-            final int end = (int)Math.min(hi + 1, Integer.MAX_VALUE);
-            for (int i = (int)lo; i < end; i++) {
-                value[i] = ScriptRuntime.UNDEFINED;
-            }
+        if (!isEmpty() && lo < value.length) {
+            Arrays.fill(value, (int)lo, (int)Math.min(hi + 1, value.length), ScriptRuntime.UNDEFINED);
         }
 
         return value;
@@ -194,7 +191,9 @@ final class DeletedRangeArrayFilter extends ArrayFilter {
 
     private ArrayData getDeletedArrayFilter() {
         final ArrayData deleteFilter = new DeletedArrayFilter(getUnderlying());
-        deleteFilter.delete(lo, hi);
+        if (!isEmpty()) {
+            deleteFilter.delete(lo, hi);
+        }
         return deleteFilter;
     }
 
@@ -232,8 +231,8 @@ final class DeletedRangeArrayFilter extends ArrayFilter {
             final boolean isDeleted = isDeleted(index);
             final Object value      = super.pop();
 
-            lo = Math.min(index + 1, lo);
-            hi = Math.min(index, hi);
+            lo = Math.min(length(), lo);
+            hi = Math.min(length() - 1, hi);
             return isDeleted ? ScriptRuntime.UNDEFINED : value;
         }
 
@@ -242,6 +241,9 @@ final class DeletedRangeArrayFilter extends ArrayFilter {
 
     @Override
     public ArrayData slice(final long from, final long to) {
-        return new DeletedRangeArrayFilter(underlying.slice(from, to), Math.max(0, lo - from), Math.max(0, hi - from));
+        final ArrayData slice = underlying.slice(from, to);
+        final long start = Math.max(lo, from);
+        final long end = Math.min(hi, to - 1);
+        return start > end ? slice : new DeletedRangeArrayFilter(slice, start - from, end - from);
     }
 }

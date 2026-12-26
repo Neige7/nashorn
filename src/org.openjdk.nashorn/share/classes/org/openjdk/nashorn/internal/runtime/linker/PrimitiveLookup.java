@@ -126,7 +126,8 @@ public final class PrimitiveLookup {
                         final MethodHandle adaptedInvocation = MH.asType(invocation, invocation.type().changeParameterType(0, Object.class));
                         final MethodHandle method = MH.filterArguments(adaptedInvocation, 0, protoFilter);
                         final MethodHandle protoGuard = MH.filterArguments(link.getGuard(), 0, protoFilter);
-                        return new GuardedInvocation(method, NashornGuards.combineGuards(guard, protoGuard));
+                        // Keep the invalidation points for properties further up the prototype chain.
+                        return link.replaceMethods(method, NashornGuards.combineGuards(guard, protoGuard));
                     }
                 }
             }

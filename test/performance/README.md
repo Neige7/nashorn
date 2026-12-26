@@ -4,6 +4,8 @@
 
 [CompiledScript 重复执行专项对比](results/compiled.md)
 
+[15.7.10 原型缓存、列表与稀疏数组兼容性修复](results/compat.md)
+
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
 ## 复跑
@@ -138,6 +140,29 @@ done
 cd ../..
 ```
 
+## 15.7.10 复跑
+
+上游与修复前快照分别为 `386bda08` 和 `f7fa053c`。用 prepare.sh 构建缺少的快照，若两者已有则无参运行一次更新 JMH。以下命令针对本机 Windows 的性能核布局，其他机器需按实际拓扑修改掩码或直接运行 measure.py。指定迭代时长，使 4 线程共享脚本和单线程切换上下文也采用相同测量窗口。
+
+```bash
+ant -f make/nashorn/build.xml jar
+export PYTHONUTF8=1
+run_benchmark_pcores() {
+    python -B -c 'import ctypes as c, runpy, sys
+if not c.windll.kernel32.SetProcessAffinityMask(c.c_void_p(-1), c.c_size_t(0x5550)):
+    raise c.WinError()
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")' test/performance/measure.py "$@"
+}
+run_benchmark_pcores 386bda08 f7fa053c --third working --footprint >build/perf/compat-footprint.csv
+run_benchmark_pcores 386bda08 f7fa053c --third working -wi 4 -w 400ms -i 5 -r 400ms
+python test/performance/summary.py build/perf/compat.csv 386bda08 f7fa053c working
+
+# 修复前后专项，增加独立 JVM 数量和预热时间
+run_benchmark_pcores f7fa053c working '.*(compileCached|compileUnique|sharedScript|dense256|objectLiteral|primitiveJavaMember|evalCompiled|primitiveGetter|primitiveMissing|listRemove)$' -f 2 -wi 6 -w 500ms -i 6 -r 400ms
+python test/performance/summary.py build/perf/compat-control.csv f7fa053c working
+```
+
 ## 如何解读
 
 - 双版本顺序为 A、B、B、A。每轮每项单独启动 JVM，单线程、G1、固定 512 MiB 堆，预热 4 × 400 ms，测量 5 × 400 ms。JMH 使用 AverageTime 和 gc profiler。不要同时运行其他压测或构建。
@@ -152,10 +177,12 @@ cd ../..
 | javaCall | JS 循环调用同一 Java 实例的 add(int,int)，允许 JIT 内联 |
 | objectLiteral | 新建有两个字段的对象并写入已有数组，确保对象逃逸 |
 | primitiveGetter | 读取 String.prototype 上的自定义 getter |
+| primitiveMissing | 读取字符串上不存在的固定名称属性并检查结果为 undefined |
+| primitiveJavaMember | 通过字符串调用 Java 的 hashCode() |
 | dense256 / dense4096 | JS 整数数组通过 Java.to 转为 int[] |
 | oneHole256 | 从稠密整数数组删除下标 64，再测 Java.to |
 | twoHoles256 / twoHoles4096 | 删除下标 64 和 192，再测 Java.to |
 | fromJava256 | 通过 Java.from 复制 Java int[] 到 JS 数组 |
 | listRemove | Java 对四元素 JS 列表视图删除尾元素后加回，计为一对操作 |
 
-javaCall、objectLiteral 和 primitiveGetter 每次 eval 循环 128 次，JMH 已按单次循环折算，包含循环成本。数组转换计整次 eval，输入准备和删除操作不计时。两端都在测量前校验输出。含空位的输入使用整数底层存储，确保旧版也能返回相同结果，不把旧版抛异常的场景计入速度比较。
+javaCall、objectLiteral 和三项 primitive 基准每次 eval 循环 128 次，JMH 已按单次循环折算，包含循环成本。数组转换计整次 eval，输入准备和删除操作不计时。两端都在测量前校验输出。含空位的输入使用整数底层存储，确保旧版也能返回相同结果，不把旧版抛异常的场景计入速度比较。

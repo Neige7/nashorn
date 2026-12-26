@@ -255,8 +255,11 @@ public class ListAdapter extends AbstractList<Object> implements RandomAccess, D
 
     @Override
     public final Object remove(final int index) {
+        if (index < 0) {
+            throw invalidIndex(index);
+        }
         final int size = size();
-        if (index < 0 || index >= size) {
+        if (index >= size) {
             throw invalidIndex(index);
         }
         if (index == 0) {
