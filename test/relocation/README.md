@@ -13,13 +13,22 @@ ant -k -f test/relocation/build.xml verify
 
 最后一步分别启动独立的 TestNG JVM，类路径只包含一份引擎、测试类、ASM 和测试依赖。Ant 在构建目录中替换原测试副本里的包引用，包括内嵌 JS，复制脚本资源和测试专用 Dynalink 服务。原测试源码和断言保持不变。只重跑一组时，将 `verify` 换为 `baseline`、`maven` 或 `gradle`。使用 `-k` 可让其他组在某一组失败后继续执行。
 
-每组的 HTML 和 XML 报告位于 `build/relocation/<组名>/reports/`。请同时检查控制台的 `Exception in thread`，原有线程测试存在漏报。下表的数字为 TestNG 方法执行数，不代表断言数量或分支覆盖率。
+每组的 HTML 和 XML 报告位于 `build/relocation/<组名>/reports/`。下表的数字为 TestNG 方法执行数，不代表断言数量或分支覆盖率。
 
 ## 首次验证结果
 
 在提交 `0c3f1258` 上，原 JAR 的 TestNG 结果为 353 项、0 失败，Maven 和 Gradle 分别为 353 项、29 失败。三组均有下文记录的两条子线程异常。两组重定位失败的方法完全一致，根因均为找不到 `org.openjdk.nashorn.internal.objects.NativeArray`。
 
 检查两个产物的 CodeGenerator.class 后确认，PR #29 使用的 Compiler.OBJECTS_PACKAGE 是编译期常量，旧路径仍嵌在字符串拼接模板中。两个插件都已正确改写引擎服务声明，但没有改写这个模板。15.7.2 起，globalAllocateArray 使用 `methodDescriptor(NativeArray.class, type.getTypeClass())` 按实际类生成描述符。
+
+## ScopeTest 异常排查
+
+15.7.3 起，[ScopeTest](../nashorn/src/org/openjdk/nashorn/api/scripting/test/ScopeTest.java) 等待两个工作线程结束后向 TestNG 报告首个未捕获异常。仅启用异常传递时，原始引擎能复现以下两项失败。
+
+- `multiThreadedAccessorTest` 在两个上下文中读取 `({}).foo`。一个原型保留 getter，另一个改成数据属性。对象字面量共用编译时属性布局，缓存的读取逻辑会把字符串当成 Accessors，反向还可能读出内部访问器对象。单线程交替执行同一个 CompiledScript 也能复现。现按实际 Object 原型复用对应的属性布局。
+- `multiThreadedPrimitiveAccessorTest` 的 String.prototype.foo 默认不可删除，测试却期望读取 Object.prototype 上的新值。设置 configurable 并断言删除成功后，又复现了访问器为空的异常。原来的基本类型检查允许不同上下文复用同一个访问器读取逻辑，现额外检查当前原型身份。
+
+两个用例都在并发验证前用同一编译结果依次读取原上下文、新上下文和原上下文，检查切换后的值。
 
 ## 复用的 28 个测试类
 
@@ -37,7 +46,7 @@ ant -k -f test/relocation/build.xml verify
 | ConsStringTest（javaaccess） | 3 | 拼接字符串传入 Java、镜像和对象数组 | 同一调用点交替使用 String 与拼接结果 |
 | InvocableTest | 21 | 函数和方法调用、跨引擎拒绝、上下文切换、接口、默认方法、变参、异常 | 代理生命周期、跨线程回调时上下文恢复 |
 | ScriptEngineTest | 38 | 工厂、eval、编译、跨上下文执行、参数、事件、输出和函数式接口 | 同一 CompiledScript 反复切换 Bindings、异常后重用 |
-| ScopeTest | 29 | 多全局对象、Bindings、访问器、原型、递归 eval、并发读写 | 将线程错误传回主线程，验证线程池复用后无残留 |
+| ScopeTest | 29 | 多全局对象、Bindings、访问器、原型、递归 eval、并发读写和子线程异常传递 | 验证线程池复用后无残留 |
 | MultipleEngineTest | 1 | 创建两个引擎并打印变量读取结果 | 断言第二个引擎不可见第一个的变量，双向测试 |
 | ScriptObjectMirrorTest | 13 | 反射、构造、成员、缓冲区、转换、this 和解包 | 跨引擎传递嵌套镜像及身份一致性 |
 | PluggableJSObjectTest | 7 | 命名与索引访问、调用、构造、迭代、内部对象隐藏 | 成员访问器抛错后的恢复 |
@@ -74,7 +83,7 @@ ant -k -f test/relocation/build.xml verify
 
 ## 优先补测与判读
 
-1. **修复漏报。** [ScopeTest](../nashorn/src/org/openjdk/nashorn/api/scripting/test/ScopeTest.java) 的 ScriptRunner 在子线程断言，join 不传播失败。三组均观察到 Accessors 类型转换异常和期望 newer context 却读到 new context。后者对应的原型访问器未设置 configurable，删除前应先验证删除结果。先让工作线程失败能使测试失败，再区分用例前提与引擎行为。
+1. **跟踪原型隔离。** 更换 Number 和 Boolean 原型的 getter，验证同一编译结果在多个全局对象间切换时的读取结果。
 2. **补齐宿主边界。** [MethodAccessTest](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/MethodAccessTest.java) 的 accessMethodthrowsCheckedException 实际捕获 NumberFormatException，属于运行时异常。应使用声明抛出 IOException 的 Java 方法，同时断言 JS 捕获、Java 侧 cause 链和下一次执行。MultipleEngineTest 只有打印，不能证明隔离。
 3. **验证插件生命周期。** 两个独立加载器加载同名类，分别验证 Java.type、方法重载及接口代理。释放引擎、脚本、代理、线程上下文加载器后，用引用队列和有限等待验证卸载。当前只确认了加载器被访问，未找到覆盖这条完整链路的断言。
 4. **补充长期复用。** 对同一编译结果轮换不同宿主对象与 Bindings，混入异常、递归调用及线程池任务，断言返回类型、对象身份和全局状态。并发测试应区分独立引擎与共享引擎的支持范围。

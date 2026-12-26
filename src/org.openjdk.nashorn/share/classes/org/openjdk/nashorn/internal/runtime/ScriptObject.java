@@ -1271,7 +1271,10 @@ public abstract class ScriptObject implements PropertyAccess, Cloneable {
      * @param obj the object literal that needs to have its prototype initialized to the global Object prototype.
      */
     public static void setGlobalObjectProto(final ScriptObject obj) {
-        obj.setInitialProto(Global.objectPrototype());
+        // A literal's compiled map can be shared by globals with different Object prototypes.
+        final ScriptObject prototype = Global.objectPrototype();
+        obj.setMap(obj.getMap().changeProto(prototype));
+        obj.setInitialProto(prototype);
     }
 
     /**

@@ -147,6 +147,12 @@ public final class PrimitiveLookup {
                 method = MH.filterArguments(method, 0, MH.asType(wrapFilter, wrapType.changeReturnType(receiverType)));
             }
 
+            if (find != null && !find.isSelf()) {
+                // The primitive type alone doesn't identify the global that owns the accessor.
+                final MethodHandle protoGuard = MH.filterArguments(
+                        NashornGuards.getIdentityGuard(wrappedReceiver.getProto()), 0, protoFilter);
+                return new GuardedInvocation(method, NashornGuards.combineGuards(guard, protoGuard), link.getSwitchPoints(), null);
+            }
             return new GuardedInvocation(method, guard, link.getSwitchPoints(), null);
         }
 

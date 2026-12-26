@@ -30,6 +30,7 @@ import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.script.Bindings;
 import javax.script.Compilable;
 import javax.script.CompiledScript;
@@ -276,19 +277,13 @@ public class ScopeTest {
 
         final Thread t1 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t2 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "new context", 1000));
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
 
         assertNull(e.eval("var foo = 'newer context';", newCtxt));
         final Thread t3 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t4 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "newer context", 1000));
 
-        t3.start();
-        t4.start();
-        t3.join();
-        t4.join();
+        runThreads(t3, t4);
 
         assertEquals(e.eval(sharedScript), "original context");
         assertEquals(e.eval(sharedScript, newCtxt), "newer context");
@@ -312,20 +307,14 @@ public class ScopeTest {
 
         final Thread t1 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t2 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "new context", 1000));
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
 
         final Object obj3 = e.eval("delete foo; foo = 'newer context';", newCtxt);
         assertEquals(obj3, "newer context");
         final Thread t3 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t4 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "newer context", 1000));
 
-        t3.start();
-        t4.start();
-        t3.join();
-        t4.join();
+        runThreads(t3, t4);
 
         Assert.assertEquals(e.eval(sharedScript), "original context");
         Assert.assertEquals(e.eval(sharedScript, newCtxt), "newer context");
@@ -371,10 +360,7 @@ public class ScopeTest {
                 }
             }
         });
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
     }
 
     /**
@@ -397,20 +383,14 @@ public class ScopeTest {
 
         final Thread t1 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t2 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "new context", 1000));
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
 
         final Object obj3 = e.eval("delete String.prototype.foo; Object.prototype.foo = 'newer context';", newCtxt);
         assertEquals(obj3, "newer context");
         final Thread t3 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t4 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "newer context", 1000));
 
-        t3.start();
-        t4.start();
-        t3.join();
-        t4.join();
+        runThreads(t3, t4);
 
         Assert.assertEquals(e.eval(sharedScript), "original context");
         Assert.assertEquals(e.eval(sharedScript, newCtxt), "newer context");
@@ -435,20 +415,19 @@ public class ScopeTest {
 
         final Thread t1 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t2 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "new context", 1000));
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
 
-        final Object obj3 = e.eval("delete Object.prototype.foo; Object.prototype.foo = 'newer context';", newCtxt);
-        assertEquals(obj3, "newer context");
+        assertEquals(e.eval("delete Object.prototype.foo", newCtxt), true);
+        e.eval("Object.prototype.foo = 'newer context'", newCtxt);
+        // The same compiled getter must handle an accessor and a data property in different globals.
+        final CompiledScript getter = ((Compilable)e).compile(sharedScript);
+        assertEquals(getter.eval(origContext), "original context");
+        assertEquals(getter.eval(newCtxt), "newer context");
+        assertEquals(getter.eval(origContext), "original context");
         final Thread t3 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t4 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "newer context", 1000));
 
-        t3.start();
-        t4.start();
-        t3.join();
-        t4.join();
+        runThreads(t3, t4);
     }
 
     /**
@@ -464,25 +443,23 @@ public class ScopeTest {
         newCtxt.setBindings(b, ScriptContext.ENGINE_SCOPE);
 
         e.eval("Object.defineProperty(String.prototype, 'foo', { get: function() 'original context' })", origContext);
-        e.eval("Object.defineProperty(String.prototype, 'foo', { get: function() 'new context' })", newCtxt);
+        e.eval("Object.defineProperty(String.prototype, 'foo', { get: function() 'new context', configurable: true })", newCtxt);
         final String sharedScript = "''.foo";
 
         final Thread t1 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t2 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "new context", 1000));
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
 
-        final Object obj3 = e.eval("delete String.prototype.foo; Object.prototype.foo = 'newer context';", newCtxt);
-        assertEquals(obj3, "newer context");
+        assertEquals(e.eval("delete String.prototype.foo", newCtxt), true);
+        e.eval("Object.prototype.foo = 'newer context'", newCtxt);
+        final CompiledScript getter = ((Compilable)e).compile(sharedScript);
+        assertEquals(getter.eval(origContext), "original context");
+        assertEquals(getter.eval(newCtxt), "newer context");
+        assertEquals(getter.eval(origContext), "original context");
         final Thread t3 = new Thread(new ScriptRunner(e, origContext, sharedScript, "original context", 1000));
         final Thread t4 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, "newer context", 1000));
 
-        t3.start();
-        t4.start();
-        t3.join();
-        t4.join();
+        runThreads(t3, t4);
     }
 
     /**
@@ -512,10 +489,7 @@ public class ScopeTest {
         final Thread t1 = new Thread(new ScriptRunner(e, origContext, "scopeTest()", 1, 1000));
         final Thread t2 = new Thread(new ScriptRunner(e, newCtxt, "scopeTest()", 3, 1000));
 
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
 
     }
 
@@ -544,10 +518,7 @@ public class ScopeTest {
         final Thread t1 = new Thread(new ScriptRunner(e, origContext, sharedScript, 1, 1000));
         final Thread t2 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, 2, 1000));
 
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
 
         assertEquals(e.eval(sharedScript), 1);
         assertEquals(e.eval(sharedScript, newCtxt), 2);
@@ -580,10 +551,7 @@ public class ScopeTest {
         final Thread t1 = new Thread(new ScriptRunner(e, origContext, sharedScript, 1, 1000));
         final Thread t2 = new Thread(new ScriptRunner(e, newCtxt, sharedScript, 2, 1000));
 
-        t1.start();
-        t2.start();
-        t1.join();
-        t2.join();
+        runThreads(t1, t2);
 
         assertEquals(e.eval(sharedScript), 1);
         assertEquals(e.eval(sharedScript, newCtxt), 2);
@@ -684,6 +652,20 @@ public class ScopeTest {
             assertEquals(b.get("b"), 3);
             assertEquals(e.eval("c", ctxt), 10);
             assertEquals(b.get("c"), 10);
+        }
+    }
+
+    private static void runThreads(final Thread first, final Thread second) throws InterruptedException {
+        final AtomicReference<Throwable> failure = new AtomicReference<>();
+        final Thread.UncaughtExceptionHandler handler = (thread, cause) -> failure.compareAndSet(null, cause);
+        first.setUncaughtExceptionHandler(handler);
+        second.setUncaughtExceptionHandler(handler);
+        first.start();
+        second.start();
+        first.join();
+        second.join();
+        if (failure.get() != null) {
+            throw new AssertionError(failure.get());
         }
     }
 
