@@ -2,6 +2,8 @@
 
 [15.7.8 基本类型 getter 和 List 分配分析](results/getter.md) · [15.7.7 数组和对象创建](results/optimized.md) · [15.7.5 基线和退化归因](results/README.md)
 
+[CompiledScript 重复执行专项对比](results/compiled.md)
+
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
 ## 复跑
@@ -89,6 +91,51 @@ for i in 1 2 3 4; do
         org.openjdk.jmh.Main -foe true -prof gc -prof jfr:dir=jfr$i -wi 5 -i 4 -f 1 '.*listRemove$' >jfr$i.log 2>&1
     "$JAVA_HOME/bin/jfr" print --events jdk.ObjectAllocationSample --stack-depth 16 jfr$i/*/profile.jfr >jfr$i.txt
 done
+```
+
+## CompiledScript 重复执行专项
+
+使用 JDK 21，从仓库根目录在 Git Bash 中执行。已有快照的哈希从 prepare.sh 参数中去掉，全部已有时仍需无参运行一次以编译新增的 JMH 类。
+
+```bash
+bash test/performance/prepare.sh 386bda08 0c3f1258 17db2347 7a397c7d 6c750c8a caa0fef5 3ed9bc64
+python test/performance/compiled.py build/perf/compiled.csv 386bda08 3ed9bc64 caa0fef5 6c750c8a 7a397c7d 17db2347 0c3f1258
+# 从仓库内的原始迭代数据重新汇总
+python test/performance/compiled.py test/performance/results/compiled.csv
+```
+
+按参数顺序、逆序各跑一轮，之后分别轮转队列约三分之一和三分之二，再分别正反各跑一轮。每版每场景 6 个独立 JVM，每个 JVM 预热 8 × 600 ms、测量 6 × 400 ms。先取每个 JVM 内各指标的中位数，再取 6 个 JVM 的中位数。日志和 JSON 在 `build/perf/compiled/`，重跑时会覆盖同名文件。
+
+单上下文沿用 evalCompiled。rotateContexts 在单线程内循环切换 4 个预先创建的 ScriptContext。sharedScript 用 4 个线程共享同一个引擎和 CompiledScript，每个线程固定一个独立的 ScriptContext。两个新增场景都使用 4 个不同于编译时全局对象的绑定，每次执行校验各自的 seed 运算结果。跨场景的绝对差异也包含返回值校验、上下文选择及引擎路径差异，适合按场景分别比较版本。
+
+本机 Windows 补测只将测量进程及子进程限制在逻辑处理器 4、6、8、10、12、14，分别对应六个不同的性能核。其他机器需根据实际拓扑调整掩码。该限制不独占核心，也可能改变 JVM 选择的 GC 工作线程数。
+
+```bash
+python -c 'import ctypes as c, runpy, sys
+if not c.windll.kernel32.SetProcessAffinityMask(c.c_void_p(-1), c.c_size_t(0x5550)):
+    raise c.WinError()
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")' test/performance/compiled.py build/perf/compiled-pcores.csv 386bda08 3ed9bc64 caa0fef5
+
+# 更短间隔的交替对照，同样使用本机六个性能核
+python -B -c 'import ctypes as c, runpy, sys
+if not c.windll.kernel32.SetProcessAffinityMask(c.c_void_p(-1), c.c_size_t(0x5550)):
+    raise c.WinError()
+sys.argv = sys.argv[1:]
+sys.path.insert(0, "test/performance")
+runpy.run_path(sys.argv[0], run_name="__main__")' test/performance/alternate.py build/perf/compiled-alternate.csv
+python -B test/performance/alternate.py --summary test/performance/results/compiled-alternate.csv
+
+# 单独采样 15.7.8 的分配栈
+cd build/perf
+d=3ed9bc64/build/nashorn
+"$JAVA_HOME/bin/java" -Dengine.version=15.7.8 \
+    -cp "harness/classes;harness/dependency/*;$d/dist/nashorn.jar;$d/dependencies/9.11.1/*" \
+    org.openjdk.jmh.Main -foe true -prof gc -prof jfr:dir=eval-jfr -wi 7 -w 600ms -i 5 -r 400ms -f 1 '.*(evalCompiled|rotateContexts|sharedScript)$'
+for f in eval-jfr/*/profile.jfr; do
+    "$JAVA_HOME/bin/jfr" print --events jdk.ObjectAllocationSample --stack-depth 16 "$f" >"$f.txt"
+done
+cd ../..
 ```
 
 ## 如何解读
