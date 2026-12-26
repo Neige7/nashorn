@@ -1,5 +1,6 @@
 package bench;
 
+import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntUnaryOperator;
 import javax.script.Compilable;
@@ -21,12 +22,21 @@ public class AdapterBenchmark {
         @Override public int applyAsInt(int x) { return x + 1; }
     }
 
+    public interface ParentDefault extends IntUnaryOperator {
+        @Override default int applyAsInt(int x) { return x - 1; }
+    }
+
+    public interface ChildDefault extends ParentDefault {
+        @Override default int applyAsInt(int x) { return x + 1; }
+    }
+
     private IntUnaryOperator target;
     private IntUnaryOperator[] callbacks;
     private int input = 1024;
     private Invocable invocable;
     private Object delegate;
     private CompiledScript factory;
+    private byte[] childBytes;
 
     @Setup
     public void prepare(BenchmarkParams params) throws Exception {
@@ -49,6 +59,22 @@ public class AdapterBenchmark {
             case "callInterface", "createInterface" -> target = createInterface();
             case "callInstance" -> target = (IntUnaryOperator)engine.get("existing");
             case "callShared" -> target = (IntUnaryOperator)engine.eval("new Shared()");
+            case "callDefault", "callDefaultSuper" -> {
+                engine.put("Parent", ParentDefault.class);
+                engine.put("Child", ChildDefault.class);
+                // Child first yields the same result even on engines that use the first declaration.
+                engine.eval("var Defaults = Java.extend(Child.static, Parent.static)");
+                target = (IntUnaryOperator)engine.eval(name.equals("callDefault") ? "new Defaults({})" :
+                        "var obj = new Defaults({applyAsInt:function(x){return Java.super(obj).applyAsInt(x)}}); obj");
+            }
+            case "createFreshType" -> {
+                try (InputStream in = ChildDefault.class.getResourceAsStream("AdapterBenchmark$ChildDefault.class")) {
+                    childBytes = in.readAllBytes();
+                }
+                engine.put("Parent", ParentDefault.class);
+                factory = ((Compilable)engine).compile("new (Java.extend(Child.static, Parent.static))({})");
+                target = createFreshType();
+            }
             case "callSuper" -> target = (IntUnaryOperator)engine.eval(
                     "var obj = new Ext({applyAsInt:function(x){return Java.super(obj).applyAsInt(x)}}); obj");
             case "callCachedSuper" -> target = (IntUnaryOperator)engine.eval(
@@ -96,6 +122,8 @@ public class AdapterBenchmark {
     @Benchmark public int callInterface() { return target.applyAsInt(input++); }
     @Benchmark public int callInstance() { return target.applyAsInt(input++); }
     @Benchmark public int callShared() { return target.applyAsInt(input++); }
+    @Benchmark public int callDefault() { return target.applyAsInt(input++); }
+    @Benchmark public int callDefaultSuper() { return target.applyAsInt(input++); }
     @Benchmark public int callSuper() { return target.applyAsInt(input++); }
     @Benchmark public int callCachedSuper() { return target.applyAsInt(input++); }
     @Benchmark public int callBoundSuper() { return target.applyAsInt(input++); }
@@ -111,4 +139,12 @@ public class AdapterBenchmark {
     @Benchmark public Object createInstance() throws Exception { return factory.eval(); }
     @Benchmark public Object createShared() throws Exception { return factory.eval(); }
     @Benchmark public Object createFreshClass() throws Exception { return factory.eval(); }
+    @Benchmark public IntUnaryOperator createFreshType() throws Exception {
+        // Give each invocation a new interface identity so it cannot reuse cached adapter metadata.
+        Class<?> child = new ClassLoader() {
+            Class<?> define() { return defineClass(null, childBytes, 0, childBytes.length); }
+        }.define();
+        factory.getEngine().put("Child", child);
+        return (IntUnaryOperator)factory.eval();
+    }
 }

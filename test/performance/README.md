@@ -10,6 +10,8 @@
 
 [15.7.13 适配器异常契约与 Java.super 优化对比](results/super.md)
 
+[15.7.15 父子接口默认方法分派与密封类型报错](results/dispatch.md)
+
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
 ## 复跑
@@ -199,6 +201,14 @@ for name in callSam createSam createInterface rotateContexts compileCached listR
 done
 awk 'FNR==1 && NR!=1 {next} {print}' "$d"/focus/*.csv >"$d/super-focus.csv"
 ```
+
+## 15.7.15 复跑
+
+沿用 [15.7.13 的三版本命令](#15713-复跑)，工作区构建 15.7.15。把修复前快照 `07a61d03` 换成 `7b03fec2`，输出目录改为 `build/adapter-p1`，结果文件名前缀由 `super` 换成 `dispatch`。JMH 会列出 39 项，全部运行即可。复测时把上一节的用例列表换为 [复测数据](results/dispatch-focus.csv) 第一列中的不同用例名。
+
+新增的 `callDefault` 直接调用适配器继承的子接口默认方法，`callDefaultSuper` 经 JS 覆盖方法调用 `Java.super(obj).applyAsInt(x)`。父接口返回 x − 1，子接口返回 x + 1。三个版本都传入子接口再传父接口，计时前验证结果。反向传参的正确性由 [JavaAdapterTest](../relocation/README.md#15714-与-15715-适配器回归) 检查。
+
+`createFreshType` 在每次操作中用独立类加载器重新定义子接口，写入脚本引擎后执行已编译脚本，生成适配器并实例化。它覆盖首次收集方法、选择默认实现和检查密封类型的路径。原有 `createFreshClass` 为同一类型反复生成类，可以复用类型组合对应的适配器元数据。
 
 ## 如何解读
 

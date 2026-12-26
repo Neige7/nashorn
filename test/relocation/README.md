@@ -92,6 +92,18 @@ done
 - `testSuperMethodDispatch` 通过动态名称访问父类方法，交替调用不同对象、重载方法和预先绑定参数的方法，并检查缺失方法。
 - `testBoundJavaMethodsAndArguments` 验证普通 Java 方法经过 Function.prototype.bind 后的接收者和参数。
 
+## 15.7.14 与 15.7.15 适配器回归
+
+新增五项 [JavaAdapterTest](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/JavaAdapterTest.java) 用例。上游 15.7 和修复前 15.7.13 在 JDK 21 上均未通过这五项。15.7.15 原包、Maven Shade 和 Gradle Shadow 各通过 404 项，无跳过。
+
+- `testMostSpecificDefault` 对照 Java 实现，检查父子接口正反顺序、菱形继承、类级实现、动态增删覆盖和 Java.super。
+- `testInheritedDefaultAndClassPriority` 区分父类继承的接口默认方法和父类显式声明的方法，验证普通调用与 Java.super 一致。
+- `testReabstractedDefault` 检查子接口重新声明抽象方法后不能调用旧默认实现，以及后续子接口恢复默认方法时的单抽象方法识别。
+- `testSealedTypes` 检查 Java.extend、多个接口组合和 new 请求密封类型时的 TypeError 与类型名，同时允许扩展非密封子类。
+- `testSealedInvocableInterface` 检查 Invocable.getInterface 报错后恢复上下文，随后仍能适配 Runnable。
+
+后两项使用 JDK 17 起提供的密封类型，在更早的 JDK 上跳过。[三版本测试与性能结果](../performance/results/dispatch.md)
+
 ## 复用的 28 个测试类
 
 源码位于 [Java 成员访问](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/)、[脚本 API](../nashorn/src/org/openjdk/nashorn/api/scripting/test/)、[运行时](../nashorn/src/org/openjdk/nashorn/internal/runtime/test/) 和 [适配器](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/)。
@@ -117,7 +129,7 @@ done
 | JDK_8148140_Test | 2 | AbstractJSObject 直接调用和 apply 传参 | 无参数及显式 undefined |
 | JDK_8169050_Test | 1 | Dynalink 自定义链接器将 for_each 映射到 forEach | 多链接器顺序及隔离 |
 | JDK_8182996_Test | 2 | Long 的 typeof、原值和 Bindings 回读 | 将大整数边界脚本纳入重定位验证 |
-| JavaAdapterTest | 26 | 接口适配、动态替换、重载、多接口、构造期回退、继承、父类调用点复用、返回值和集合适配、受检异常交集、跨线程和跨引擎回调 | 父子接口默认方法冲突、密封接口报错 |
+| JavaAdapterTest | 31 | 接口适配、动态替换、重载、多接口、构造期回退、继承、父类调用点复用、返回值和集合适配、受检异常交集、跨线程和跨引擎回调、父子接口默认方法和密封类型报错 | 无继承关系的多个默认方法冲突 |
 | TrustedScriptEngineTest | 17 | 自定义加载器、工厂选项、同名脚本、全局对象、ClassFilter、工作线程 Global 恢复 | 跨线程回调 |
 | JDK_8078414_Test | 5 | 镜像可转换和不可转换的类型 | 多层容器中的转换边界 |
 | JDK_8081015_Test | 4 | JS 数组转换到 Collection、Deque、List、Queue | Set 的显式转换契约、只读集合 |

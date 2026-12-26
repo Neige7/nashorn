@@ -30,6 +30,7 @@ import static org.openjdk.nashorn.internal.lookup.Lookup.MH;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -71,6 +72,25 @@ import org.openjdk.nashorn.internal.runtime.ScriptObject;
  */
 
 public final class JavaAdapterFactory {
+    // Class.isSealed is unavailable on the Java 11 baseline.
+    private static final Method IS_SEALED = findIsSealed();
+
+    private static Method findIsSealed() {
+        try {
+            return Class.class.getMethod("isSealed");
+        } catch (final NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    private static boolean isSealed(final Class<?> type) {
+        try {
+            return IS_SEALED != null && (boolean)IS_SEALED.invoke(type);
+        } catch (final ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     /**
      * A mapping from an original Class object to AdapterInfo representing the adapter for the class it represents.
      */
@@ -119,7 +139,7 @@ public final class JavaAdapterFactory {
      *         the generated adapter class.
      *
      * @throws ECMAException with a TypeError if the adapter class can not be
-     *         generated because the original class is final, non-public, or has
+     *         generated because an original type is final, sealed, non-public, or has
      *         no public or protected constructors.
      */
     public static StaticClass getAdapterClassFor(final Class<?>[] types, final ScriptObject classOverrides) {
@@ -214,6 +234,9 @@ public final class JavaAdapterFactory {
             if(!Modifier.isPublic(mod)) {
                 throw adaptationException(ErrorOutcome.NON_PUBLIC_CLASS, t.getCanonicalName());
             }
+            if (isSealed(t)) {
+                throw adaptationException(ErrorOutcome.SEALED_TYPE, t.getCanonicalName());
+            }
         }
 
         final Class<?> effectiveSuperClass = superClass == null ? Object.class : superClass;
@@ -229,6 +252,7 @@ public final class JavaAdapterFactory {
      */
     enum ErrorOutcome {
         FINAL_CLASS,
+        SEALED_TYPE,
         NON_PUBLIC_CLASS,
         NO_ACCESSIBLE_CONSTRUCTOR,
         MULTIPLE_SUPERCLASSES,

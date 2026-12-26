@@ -60,6 +60,7 @@ import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.linker.Bootstrap;
 import org.openjdk.nashorn.internal.runtime.linker.NashornCallSiteDescriptor;
 import org.testng.Assert;
+import org.testng.SkipException;
 import org.testng.annotations.Test;
 
 public class JavaAdapterTest {
@@ -436,6 +437,52 @@ public class JavaAdapterTest {
         Assert.assertEquals(s.get(), 43);
         e.eval("delete impl.get");
         Assert.assertEquals(s.get(), 42);
+    }
+
+    @Test
+    public static void testSealedTypes() throws ScriptException {
+        if (Runtime.version().feature() < 17) {
+            throw new SkipException("Requires the sealed JDK types introduced in Java 17");
+        }
+        final ScriptEngine e = createEngine();
+        e.eval("var Desc = Java.type('java.lang.constant.ConstantDesc')");
+        for (final String expression : new String[]{"Java.extend(Desc)", "Java.extend(Desc, {})",
+                "Java.extend(java.lang.Runnable, Desc)", "new Desc({})"}) {
+            try {
+                e.eval(expression);
+                Assert.fail(expression);
+            } catch (final ScriptException ex) {
+                Assert.assertTrue(ex.getMessage().contains("TypeError"), ex.getMessage());
+                Assert.assertTrue(ex.getMessage().contains("sealed"), ex.getMessage());
+                Assert.assertTrue(ex.getMessage().contains("java.lang.constant.ConstantDesc"), ex.getMessage());
+            }
+            Assert.assertNull(Context.getGlobal());
+        }
+        Assert.assertEquals(e.eval("try { Java.extend(java.lang.reflect.Executable); false } catch (err) {" +
+                "err instanceof TypeError && err.message.indexOf('sealed') >= 0 && " +
+                "err.message.indexOf('java.lang.reflect.Executable') >= 0 }"), true);
+        // A permitted non-sealed subclass can itself be extended.
+        Assert.assertEquals(e.eval("var Open = Java.type('java.lang.constant.DynamicConstantDesc');" +
+                "Java.extend(Open).class.superclass === Open.class"), true);
+    }
+
+    @Test
+    public static void testSealedInvocableInterface() throws Exception {
+        if (Runtime.version().feature() < 17) {
+            throw new SkipException("Requires the sealed ConstantDesc interface");
+        }
+        final ScriptEngine e = createEngine();
+        final Object impl = e.eval("({resolveConstantDesc: function(lookup){return null}, run: function(){}})");
+        try {
+            ((Invocable)e).getInterface(impl, Class.forName("java.lang.constant.ConstantDesc"));
+            Assert.fail("Expected a sealed type error");
+        } catch (final NashornException ex) {
+            Assert.assertTrue(ex.getMessage().contains("sealed"), ex.getMessage());
+            Assert.assertTrue(ex.getMessage().contains("java.lang.constant.ConstantDesc"), ex.getMessage());
+        }
+        Assert.assertNull(Context.getGlobal());
+        ((Invocable)e).getInterface(impl, Runnable.class).run();
+        Assert.assertNull(Context.getGlobal());
     }
 
     @Test
