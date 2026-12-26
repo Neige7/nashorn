@@ -20,6 +20,8 @@
 
 [脚本内注册、按参数个数重载及跨 JDK 回归对照](results/script-extensions.md)
 
+[JS 扩展方法的参数传递、对象身份和跨全局环境调用对照](results/script-extension-calls.md)
+
 基准工具仍用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表，不依赖当前模块图。与历史结果对照时请用相同版本的基准重新测量两方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar-java8` 后，切换至 JDK 8，可用下面的命令比较默认模式与固定类路径模式。快照构建也可在快照目录执行 `jar-java8` 后给提交哈希追加 `-java8`。
@@ -84,8 +86,19 @@ python test/performance/summary.py build/perf/script-extensions.csv working work
 
 - `extensionBridge` 使用旧版也支持的 `engine.registerExtension`，JS 回调接收 `self, args`。`scriptExtensionClass`、`scriptExtensionInterface` 和 `scriptExtensionComputed` 通过 `Java.registerExtension` 注册，回调通过 `this` 和普通形参调用同一个 Java 方法。`scriptExtensionString` 用严格模式函数读取字符串长度。
 - `scriptExtensionOverloaded` 同时注册零、一、二参实现，只调用一参版本。`scriptExtensionMixed` 在两个调用点交替调用一参和二参版本。初始化时验证所有重载。每批 256 次，结果按单次调用折算。
+- `scriptExtensionArguments` 通过 `arguments[0]` 读取实参，`scriptExtensionCrossGlobal` 从另一个全局环境注册同样的加一函数。两项均可与 `scriptExtensionClass` 对照。
+- `scriptExtensionObject` 和 `scriptExtensionCrossGlobalObject` 分别在当前及另一组绑定中注册原样返回实参的函数。调用循环用 `===` 检查返回的 JS 对象与原对象相同。
 - `scriptExtensionInvalidate` 在一次脚本执行中注册、调用、按参数个数注销，并检查方法已不可见。它和 Java 侧的 `extensionInvalidate` 包含的脚本执行次数不同。
 - 任一对照包缺少 JS 注册 API 时，`measure.py` 会跳过 `scriptExtension*`，仍能对比 15.9.0 已支持的场景。
+
+要测量 1,024 个不同 JS 闭包注册后、首次调用后、全部注销后相对注册前的堆增量，在构建完成后用独立进程运行下列命令。示例使用 Windows Git Bash，其他平台可将类路径分隔符换成冒号。输出依次为引擎版本、注册数量和三次堆增量，单位为字节。
+
+```bash
+d=build/nashorn
+"$JAVA_HOME/bin/java" -Xms512m -Xmx512m -XX:+UseG1GC \
+    -cp "build/perf/harness/classes;build/perf/harness/dependency/*;$d/dist/nashorn.jar;$d/dependencies/9.11.1/*" \
+    bench.ExtensionFootprint
+```
 
 ## 三版本复跑
 

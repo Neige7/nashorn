@@ -24,6 +24,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.SwitchPoint;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -39,14 +40,17 @@ import jdk.dynalink.linker.LinkerServices;
 import jdk.dynalink.linker.support.Lookup;
 import org.openjdk.nashorn.api.scripting.AbstractJSObject;
 import org.openjdk.nashorn.api.scripting.JSObject;
+import org.openjdk.nashorn.api.scripting.NashornException;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.openjdk.nashorn.internal.runtime.ConsString;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
+import org.openjdk.nashorn.internal.runtime.ScriptObject;
 
 /** Receiver types and callbacks are owned by one engine, never by a VM-wide class cache. */
 public final class JavaExtensions {
-    private static final MethodHandle CHECK_KEY = new Lookup(MethodHandles.lookup()).findOwnStatic(
+    private static final Lookup LOOKUP = new Lookup(MethodHandles.lookup());
+    private static final MethodHandle CHECK_KEY = LOOKUP.findOwnStatic(
             "checkKey", boolean.class, Set.class, String.class, Object.class, Object.class);
     private final Object owner = new Object();
     private final Map<String, Map<Class<?>, Method>> methods = new HashMap<>();
@@ -74,7 +78,7 @@ public final class JavaExtensions {
     public synchronized void registerScript(final Class<?> type, final String name, final ScriptFunction function) {
         final Method method = methodForRegistration(type, name);
         final ScriptOverloads next = new ScriptOverloads(type, name, method.target);
-        next.functions.put(ScriptFunction.G$length(function), (ScriptObjectMirror)ScriptObjectMirror.wrap(function, Context.getGlobal()));
+        next.functions.put(ScriptFunction.G$length(function), new ScriptCallback(function));
         method.target = next;
         invalidate();
     }
@@ -225,11 +229,108 @@ public final class JavaExtensions {
         return false;
     }
 
+    // The call site must never bind a function, its global or a plugin class. Resolve the
+    // current callback from the volatile registration, then pass positional arguments directly.
+    static MethodHandle linkScriptCall(final Object callee, final int arity, final MethodHandle fallback) {
+        // Don't add a second dispatch to sites that start out crossing globals.
+        final ScriptOverloads methods = scriptOverloads(callee);
+        final ScriptCallback callback = methods == null ? null : methods.functions.get(arity);
+        if (callback == null || callback.localFunction() == null || ScriptCallback.INIT_ERROR == null) {
+            return fallback;
+        }
+        final MethodHandle invoke = MethodHandles.catchException(
+                MethodHandles.exactInvoker(MethodType.genericMethodType(arity + 1)), Throwable.class, RETHROW);
+        final MethodHandle call = MethodHandles.guardWithTest(HAS_INVOKER,
+                MethodHandles.dropArguments(invoke, 1, JSObject.class),
+                MethodHandles.dropArguments(fallback, 0, MethodHandle.class));
+        return MethodHandles.foldArguments(call, MethodHandles.insertArguments(FIND_INVOKER, 0, arity));
+    }
+
+    private static ScriptOverloads scriptOverloads(final Object callee) {
+        final BiFunction<Object, Object[], ?> target = callee instanceof Method ? ((Method)callee).target : null;
+        return target instanceof ScriptOverloads ? (ScriptOverloads)target : null;
+    }
+
+    private static MethodHandle findInvoker(final int arity, final JSObject callee, final Object receiver) {
+        final ScriptOverloads methods = scriptOverloads(callee);
+        final ScriptCallback callback = methods == null ? null : methods.functions.get(arity);
+        return callback != null && methods.type.isInstance(receiver) ? callback.invoker(arity) : null;
+    }
+
+    // Preserve ScriptRuntime.apply and ScriptObjectMirror.call exception semantics.
+    private static Object rethrow(final Throwable failure) throws Throwable {
+        if (failure instanceof NashornException) {
+            throw (NashornException)ScriptCallback.INIT_ERROR.invoke((NashornException)failure, Context.getGlobal());
+        }
+        if (failure instanceof RuntimeException || failure instanceof Error) {
+            throw failure;
+        }
+        throw new RuntimeException(failure);
+    }
+
+    private static final MethodHandle RETHROW = LOOKUP.findOwnStatic("rethrow", Object.class, Throwable.class);
+    private static final MethodHandle FIND_INVOKER = LOOKUP.findOwnStatic("findInvoker", MethodHandle.class,
+            int.class, JSObject.class, Object.class);
+    private static final MethodHandle HAS_INVOKER = LOOKUP.findStatic(Objects.class, "nonNull",
+            MethodType.methodType(boolean.class, Object.class)).asType(MethodType.methodType(boolean.class, MethodHandle.class));
+    private static final MethodHandle UNWRAP = LOOKUP.findStatic(ScriptObjectMirror.class, "unwrap",
+            MethodType.methodType(Object.class, Object.class, Object.class));
+    private static final MethodHandle WRAP = LOOKUP.findStatic(ScriptObjectMirror.class, "wrap",
+            MethodType.methodType(Object.class, Object.class, Object.class));
+
+    private static final class ScriptCallback {
+        private static final MethodHandle INIT_ERROR = errorInitializer();
+        final ScriptObjectMirror mirror;
+        private volatile MethodHandle invoker;
+
+        // Reuse the package-private mirror boundary, including user-defined NashornException
+        // subclasses. If access is restricted, retain the original mirror call.
+        private static MethodHandle errorInitializer() {
+            try {
+                final java.lang.reflect.Method init = NashornException.class.getDeclaredMethod("initEcmaError", ScriptObject.class);
+                init.setAccessible(true);
+                return MethodHandles.lookup().unreflect(init);
+            } catch (final ReflectiveOperationException | SecurityException e) {
+                return null;
+            }
+        }
+
+        ScriptCallback(final ScriptFunction function) {
+            mirror = (ScriptObjectMirror)ScriptObjectMirror.wrap(function, Context.getGlobal());
+        }
+
+        ScriptFunction localFunction() {
+            // Only the defining global can unwrap the callback. Other globals and
+            // foreign engines must go through Method.call and the mirror boundary.
+            final Object function = ScriptObjectMirror.unwrap(mirror, Context.getGlobal());
+            return function instanceof ScriptFunction ? (ScriptFunction)function : null;
+        }
+
+        MethodHandle invoker(final int arity) {
+            final ScriptFunction function = localFunction();
+            if (function == null) {
+                return null;
+            }
+            MethodHandle handle = invoker;
+            if (handle == null) {
+                final Object global = Context.getGlobal();
+                handle = function.getExtensionInvoker(arity);
+                final MethodHandle unwrap = MethodHandles.insertArguments(UNWRAP, 1, global);
+                final MethodHandle[] filters = new MethodHandle[arity + 1];
+                Arrays.fill(filters, unwrap);
+                handle = MethodHandles.filterArguments(handle, 0, filters);
+                handle = MethodHandles.filterReturnValue(handle, MethodHandles.insertArguments(WRAP, 1, global));
+                invoker = handle;
+            }
+            return handle;
+        }
+    }
+
     // Publish a private copy on changes. Calls neither lock the registry nor retain removed closures.
     private static final class ScriptOverloads implements BiFunction<Object, Object[], Object> {
         private final Class<?> type;
         private final String name;
-        private final Map<Integer, ScriptObjectMirror> functions;
+        private final Map<Integer, ScriptCallback> functions;
 
         ScriptOverloads(final Class<?> type, final String name, final BiFunction<Object, Object[], ?> previous) {
             this.type = type;
@@ -243,11 +344,11 @@ public final class JavaExtensions {
             if (!type.isInstance(receiver)) {
                 throw typeError("not.a.function", name);
             }
-            final ScriptObjectMirror function = functions.get(args.length);
+            final ScriptCallback function = functions.get(args.length);
             if (function == null) {
                 throw typeError("extension.no.overload", name, Integer.toString(args.length));
             }
-            return function.call(receiver, args);
+            return function.mirror.call(receiver, args);
         }
     }
 

@@ -86,6 +86,19 @@ public class ExtensionBenchmark {
                         "function(){'use strict'; return this.length})");
             } else if (name.equals("scriptExtensionInterface")) {
                 engine.eval("Java.registerExtension(Java.type('bench.ExtensionBenchmark$Counter'), 'inc', inc)");
+            } else if (name.equals("scriptExtensionArguments")) {
+                engine.eval("Java.registerExtension(H, 'inc', function(value){return this.next(arguments[0])})");
+            } else if (name.equals("scriptExtensionCrossGlobal")) {
+                engine.eval("Java.registerExtension(Java.type('bench.ExtensionBenchmark$Host'), 'inc'," +
+                        "function(value){return this.next(value)})", engine.createBindings());
+            } else if (name.equals("scriptExtensionObject") || name.equals("scriptExtensionCrossGlobalObject")) {
+                engine.eval("var item = {}");
+                String echo = "Java.registerExtension(Java.type('bench.ExtensionBenchmark$Host'), 'echo', function(x){return x})";
+                if (name.equals("scriptExtensionObject")) {
+                    engine.eval(echo);
+                } else {
+                    engine.eval(echo, engine.createBindings());
+                }
             } else {
                 engine.eval("Java.registerExtension(H, 'inc', inc)");
                 if (name.equals("scriptExtensionOverloaded") || name.equals("scriptExtensionMixed")) {
@@ -107,6 +120,11 @@ public class ExtensionBenchmark {
             case "extensionComputed":
             case "scriptExtensionComputed": expression = "host[key](i&63)"; break;
             case "scriptExtensionMixed": expression = "((i&1) ? host.inc(i&63) : host.inc(i&63,0))"; break;
+            case "scriptExtensionObject":
+            case "scriptExtensionCrossGlobalObject":
+                expression = "host.echo(item) === item ? 1 : 0";
+                expected = BATCH;
+                break;
             case "extensionPrototype":
                 engine.eval("String.prototype.countChars = function(){return this.length}");
                 // fall through
@@ -145,6 +163,10 @@ public class ExtensionBenchmark {
     @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionString() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionOverloaded() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionMixed() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionArguments() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionObject() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionCrossGlobal() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionCrossGlobalObject() throws Exception { return script.eval(); }
     @Benchmark public Object scriptExtensionInvalidate() throws Exception { return script.eval(); }
 
     @Benchmark public int extensionInvalidate() throws Throwable {

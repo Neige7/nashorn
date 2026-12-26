@@ -218,24 +218,28 @@ public class MultipleEngineTest {
                 "  Java.registerExtension(S, 'tagged', function(value){return captured === value ? 'same' : 'bad'});" +
                 "  Java.registerExtension(S, 'replaced', function(){return captured});" +
                 "})(plugin)");
+        final CompiledScript captured = engine.compile("'x'.tagged(plugin) + '/' + ('x'.replaced() === plugin)");
         final CompiledScript invoke = engine.compile("var savedInfo = plugin.info, savedTag = 'x'.tagged;" +
                 "plugin.info() + plugin[which]() + 'x'.tagged() + 'x'.replaced()");
-        awaitUnload(queue, runScriptExtensions(queue, engine, register, invoke), "unregistered script overloads");
+        awaitUnload(queue, runScriptExtensions(queue, engine, register, invoke, captured), "unregistered script overloads");
         assertEquals(engine.eval("typeof savedInfo + '/' + typeof savedTag"), "function/function");
         assertEquals(invoke.eval(), "liveliveoknew");
+        engine.eval("Java.registerExtension(S,'tagged',function(value){return 'live'})");
+        assertEquals(captured.eval(), "live/false");
         assertEquals(live.eval("callback.loaded()"), true);
     }
 
     private static WeakReference<ClassLoader> runScriptExtensions(final ReferenceQueue<ClassLoader> queue,
-            final NashornScriptEngine engine, final CompiledScript register, final CompiledScript invoke) throws Exception {
+            final NashornScriptEngine engine, final CompiledScript register, final CompiledScript invoke,
+            final CompiledScript captured) throws Exception {
         final PluginLoader retiring = new PluginLoader();
         final Class<?> type = retiring.loadClass(Person.class.getName());
         engine.put("retiringType", type);
         engine.put("plugin", type.getConstructor(int.class).newInstance(6));
         engine.put("which", "info");
         register.eval();
-        assertEquals(engine.eval("'x'.tagged(plugin)"), "same");
-        assertEquals(engine.eval("'x'.replaced() === plugin"), true);
+        // Keep both linked call sites dormant until after the old loader has been reclaimed.
+        assertEquals(captured.eval(), "same/true");
         engine.eval("Java.registerExtension(S, 'replaced', function(){return 'new'})");
         assertEquals(invoke.eval(), "oldoldoknew");
         assertEquals(engine.eval("Java.unregisterExtension(S, 'tagged', 1) && " +

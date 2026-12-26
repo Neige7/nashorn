@@ -123,7 +123,7 @@ final class JSObjectLinker implements TypeBasedGuardingDynamicLinker {
                 }
                 break;
             case CALL:
-                return findCallMethod(desc);
+                return findCallMethod(desc, request.getReceiver());
             case NEW:
                 return findNewMethod(desc);
             default:
@@ -151,15 +151,20 @@ final class JSObjectLinker implements TypeBasedGuardingDynamicLinker {
         return new GuardedInvocation(JSOBJECTLINKER_PUT, IS_JSOBJECT_GUARD);
     }
 
-    private static GuardedInvocation findCallMethod(final CallSiteDescriptor desc) {
+    private static GuardedInvocation findCallMethod(final CallSiteDescriptor desc, final Object callee) {
         MethodHandle mh = NashornCallSiteDescriptor.isScope(desc)? JSOBJECT_SCOPE_CALL : JSOBJECT_CALL;
         if (NashornCallSiteDescriptor.isApplyToCall(desc)) {
             mh = MH.insertArguments(JSOBJECT_CALL_TO_APPLY, 0, mh);
         }
         final MethodType type = desc.getMethodType();
-        mh = type.parameterType(type.parameterCount() - 1) == Object[].class ?
-                mh :
-                MH.asCollector(mh, Object[].class, type.parameterCount() - 2);
+        if (type.parameterType(type.parameterCount() - 1) != Object[].class) {
+            final int arity = type.parameterCount() - 2;
+            final boolean ordinaryCall = mh == JSOBJECT_CALL;
+            mh = MH.asCollector(mh, Object[].class, arity);
+            if (ordinaryCall) {
+                mh = JavaExtensions.linkScriptCall(callee, arity, mh);
+            }
+        }
         return new GuardedInvocation(mh, IS_JSOBJECT_GUARD);
     }
 

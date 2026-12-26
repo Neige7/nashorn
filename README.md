@@ -172,6 +172,8 @@ Java.unregisterExtension(List, "firstOr");
   arity, even for a single overload. Explicit `undefined` and `null` count as one
   argument each. A mismatch throws `TypeError`. Register an explicit zero-argument
   function for a default behavior. Use an ordinary function for dynamic `this`.
+  Nashorn caps the reported function arity at 125. For larger argument lists,
+  pass an array as one argument.
 * Registering the same type, name and arity replaces just that implementation.
   Unregistration returns false if nothing matched. Removing the last overload
   revokes the method, including saved references to it.
@@ -181,6 +183,9 @@ Java.unregisterExtension(List, "firstOr");
   can remove the entire registration with two arguments.
 * A JS function keeps its defining global and closures alive even when called
   from another set of bindings. Unregister it before unloading its plugin.
+* From 15.10.1, ordinary calls in the defining global can pass positional
+  arguments directly to the callback. Calls from another global still use
+  the mirror to switch globals and restore the caller, including on exceptions.
 
 Contributing
 ============

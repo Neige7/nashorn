@@ -23,6 +23,7 @@ import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertSame;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -37,6 +38,8 @@ import javax.script.Bindings;
 import javax.script.CompiledScript;
 import javax.script.ScriptException;
 import org.openjdk.nashorn.api.scripting.AbstractJSObject;
+import org.openjdk.nashorn.api.scripting.JSObject;
+import org.openjdk.nashorn.api.scripting.NashornException;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
@@ -52,6 +55,9 @@ public class ExtensionMethodTest {
         public String field = "value";
         public String existing() {
             return "existing";
+        }
+        public void failChecked() throws IOException {
+            throw new IOException("checked");
         }
     }
 
@@ -123,6 +129,120 @@ public class ExtensionMethodTest {
         e.eval("Java.registerExtension(Java.type('int[]'), 'sum', function(x,y,z,u,v,w,q,r) {" +
                 "  return this[0]+x+y+z+u+v+w+q+r; })");
         assertEquals(e.eval("Java.to([1], 'int[]').sum(1,1,1,1,1,1,1,1) === 9"), true);
+    }
+
+    @Test
+    public void scriptExtensionArgumentOwnership() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.eval("var S = Java.type('java.lang.String'), obj = {}, array = [obj], fn = function(x){return x};" +
+                "Java.registerExtension(S, 'keep', function(a,b,c) {" +
+                "  if (a !== obj || b !== array || c !== fn || arguments.length !== 3) throw Error('identity');" +
+                "  arguments[0] = 42; return c(b[0]);" +
+                "}); var saved = 'x'.keep");
+        assertEquals(e.eval("'x'.keep(obj,array,fn) === obj"), true);
+        assertEquals(e.eval("var a = [obj,array,fn]; Function.prototype.apply.call(saved,'x',a) === obj && a[0] === obj"), true);
+
+        final JSObject saved = (JSObject)e.get("saved");
+        final Object[] arguments = {e.get("obj"), e.get("array"), e.get("fn")};
+        final Object[] original = arguments.clone();
+        e.registerExtension(String.class, "fromHost", (s, args) -> saved.call(s, arguments));
+        assertEquals(e.eval("'x'.fromHost() === obj"), true);
+        for (int i = 0; i < arguments.length; i++) {
+            assertSame(arguments[i], original[i]);
+        }
+        e.eval("Java.registerExtension(S, 'capture', function(n) { return arguments; })");
+        assertEquals(e.eval("var first = 'x'.capture(1); 'x'.capture(2); first[0] === 1"), true);
+    }
+
+    @Test
+    public void scriptExtensionCallSemantics() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.put("host", new Host());
+        e.eval("var S = Java.type('java.lang.String'), s = 'v';" +
+                "Java.registerExtension(S, 'box', function(){return typeof this + '/' + this.valueOf()});" +
+                "Java.registerExtension(S, 'bound', (function(x,y){return this.prefix + x + y}).bind({prefix:'!'},1));" +
+                "Java.registerExtension(S, 'at', String.prototype.charAt);" +
+                "Java.registerExtension(S, 'check', function(){host.failChecked()})");
+        assertEquals(e.eval("(s+s).box() + 'v'.bound(2) + 'abc'.at(1)"), "object/vv!12b");
+        assertEquals(e.eval("try {'x'.check()} catch(ex) {ex instanceof java.lang.RuntimeException && " +
+                "ex.cause instanceof java.io.IOException && ex.cause.message === 'checked'}"), true);
+        assertEquals(e.eval("Java.registerExtension(S,'check',function(){return 'ok'}); 'x'.check()"), "ok");
+
+        final NashornException custom = new NashornException("custom", null) {
+            private static final long serialVersionUID = 1L;
+            @Override protected Object getThrown() { return "payload"; }
+        };
+        e.registerExtension(String.class, "raise", (s, args) -> { throw custom; });
+        e.eval("Java.registerExtension(S,'check',function(){'x'.raise()}); try {'x'.check()} catch(ex) {}");
+        assertEquals(custom.getEcmaError(), "payload");
+
+        e.eval("function concat(x) { throw x+x } Java.registerExtension(S,'check',concat)");
+        final Object original = thrownValue(e, "concat('abc')");
+        final Object actual = thrownValue(e, "'x'.check('abc')");
+        assertSame(actual.getClass(), original.getClass());
+        assertEquals(actual.toString(), "abcabc");
+    }
+
+    private static Object thrownValue(final NashornScriptEngine e, final String source) {
+        try {
+            e.eval(source);
+            throw new AssertionError("Expected exception from " + source);
+        } catch (final ScriptException ex) {
+            return ((NashornException)ex.getCause()).getEcmaError();
+        }
+    }
+
+    @Test
+    public void scriptExtensionGlobalSwitch() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        final Bindings other = e.createBindings();
+        final CompiledScript call = e.compile("var obj = {value:7}; var k = 'pass';" +
+                "var result = 'x'[k](obj); result === obj && obj.from + '/' + marker");
+        e.eval("var marker = 'first'");
+        e.eval("var marker = 'second'", other);
+        final CompiledScript register = e.compile("Java.registerExtension(Java.type('java.lang.String'), 'pass'," +
+                "function(x) { if (!x) throw Error(marker); x.from = marker; return x; })");
+        register.eval();
+        assertEquals(call.eval(), "first/first");
+        assertEquals(call.eval(other), "first/second");
+        register.eval(other);
+        assertEquals(call.eval(), "second/first");
+        assertEquals(call.eval(other), "second/second");
+        assertEquals(e.eval("try { 'x'.pass(null) } catch (e) { e.message + '/' + marker }"), "second/first");
+        assertEquals(call.eval(), "second/first");
+        register.eval();
+        assertEquals(call.eval(), "first/first");
+    }
+
+    @Test
+    public void scriptExtensionRelink() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        final CompiledScript call = e.compile("host.transform(obj) === obj");
+        e.put("host", new Host());
+        e.eval("var H = Java.type('" + Host.class.getName() + "'), obj = {};" +
+                "Java.registerExtension(H,'transform',function(x) {return x});" +
+                "Java.registerExtension(H,'transform',function(){return 0})");
+        assertEquals(call.eval(), true);
+        e.eval("var held = host.transform; Java.unregisterExtension(H,'transform',1)");
+        missing(call);
+        e.eval("Java.registerExtension(H,'transform',function(x) {return null})");
+        assertEquals(call.eval(), false);
+        e.registerExtension(Host.class, "transform", (h, args) -> {
+            assertTrue(args[0] instanceof ScriptObjectMirror);
+            return args[0];
+        });
+        assertEquals(call.eval(), true);
+        e.eval("Java.registerExtension(H,'transform',function(x){throw x})");
+        assertEquals(e.eval("try { host.transform(obj) } catch (e) { e === obj }"), true);
+        assertTrue(e.unregisterExtension(Host.class, "transform"));
+        missing(call);
+        e.eval("Java.registerExtension(H,'transform',function(x){return x})");
+        assertEquals(call.eval(), true);
+        missing(e.compile("Function.prototype.call.call(held,host,obj)"));
+        final NashornScriptEngine foreign = engine();
+        foreign.put("host", e.get("host"));
+        foreign.put("other", e.eval("host.transform"));
+        missing(foreign.compile("Function.prototype.call.call(other,host,{})"));
     }
 
     @Test

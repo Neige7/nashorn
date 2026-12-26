@@ -627,6 +627,17 @@ public class ScriptFunction extends ScriptObject {
     }
 
     /**
+     * Get a generic invoker with a dynamic, non-null extension receiver.
+     * @param arity number of positional arguments
+     * @return the callee-bound invoker, including non-strict primitive boxing
+     */
+    public final MethodHandle getExtensionInvoker(final int arity) {
+        final MethodType type = MethodType.genericMethodType(arity + 1);
+        final MethodHandle invoker = getCallMethodHandle(type, null).asType(type);
+        return needsWrappedThis() ? MH.filterArguments(invoker, 0, WRAPFILTER) : invoker;
+    }
+
+    /**
      * Bind the method handle to this {@code ScriptFunction} instance if it
      * needs a callee parameter. If this function's method handles don't have a
      * callee parameter, the handle is returned unchanged.
