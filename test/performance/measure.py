@@ -19,14 +19,16 @@ footprint = args == ["--footprint"]
 if footprint:
     print("run,revision,version,scripts,heap_bytes,metaspace_bytes")
 for index, revision in enumerate(revisions + revisions[::-1], 1):
-    snapshot = root if revision == "working" else work / revision
+    source = revision.removesuffix("+cache-import-misses")
+    options = ["-Dnashorn.args=--cache-import-misses"] if source != revision else []
+    snapshot = root if source == "working" else work / source
     engine = snapshot / "build/nashorn"
     properties = (snapshot / "make/nashorn/project.properties").read_text(encoding="utf-8")
     version = next(line.split("=")[1] for line in properties.splitlines() if line.startswith("nashorn.version="))
     cp = os.pathsep.join(map(str, [work / "harness/classes", work / "harness/dependency/*",
                                   engine / "dist/nashorn.jar", engine / "dependencies/9.11.1/*"]))
     if footprint:
-        result = subprocess.check_output([java, "-Xms512m", "-Xmx512m", "-XX:+UseG1GC",
+        result = subprocess.check_output([java, *options, "-Xms512m", "-Xmx512m", "-XX:+UseG1GC",
                                           "-cp", cp, "bench.CompiledFootprint"], text=True)
         if not result.startswith(version + ","):
             raise ValueError(result)
@@ -35,6 +37,6 @@ for index, revision in enumerate(revisions + revisions[::-1], 1):
     output = output_dir / f"{index}-{revision}"
     print(output, flush=True)
     with output.with_suffix(".log").open("w") as log:
-        subprocess.run([java, "-Dengine.version=" + version, "-cp", cp, "org.openjdk.jmh.Main",
+        subprocess.run([java, "-Dengine.version=" + version, *options, "-cp", cp, "org.openjdk.jmh.Main",
                         "-foe", "true", "-prof", "gc", "-rf", "json", "-rff", output.with_suffix(".json"),
                         *args], stdout=log, stderr=subprocess.STDOUT, check=True)

@@ -25,6 +25,7 @@
 
 package org.openjdk.nashorn.internal.objects;
 
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import jdk.dynalink.beans.StaticClass;
 import org.openjdk.nashorn.internal.objects.annotations.Constructor;
 import org.openjdk.nashorn.internal.objects.annotations.ScriptClass;
@@ -52,17 +53,17 @@ import org.openjdk.nashorn.internal.runtime.ScriptObject;
 @ScriptClass("JavaImporter")
 public final class NativeJavaImporter extends ScriptObject {
     private final Object[] args;
+    private final Context cacheContext;
+    private final AtomicReferenceArray<String> misses;
 
     // initialized by nasgen
     private static PropertyMap $nasgenmap$;
 
-    private NativeJavaImporter(final Object[] args, final ScriptObject proto, final PropertyMap map) {
-        super(proto, map);
-        this.args = args;
-    }
-
     private NativeJavaImporter(final Object[] args, final Global global) {
-        this(args, global.getJavaImporterPrototype(), $nasgenmap$);
+        super(global.getJavaImporterPrototype(), $nasgenmap$);
+        this.args = args;
+        this.cacheContext = global.cacheImportMisses() ? global.getContext() : null;
+        this.misses = cacheContext == null ? null : new AtomicReferenceArray<>(256);
     }
 
     private NativeJavaImporter(final Object[] args) {
@@ -102,6 +103,13 @@ public final class NativeJavaImporter extends ScriptObject {
     }
 
     private Object createProperty(final String name) {
+        // The normal property and prototype lookup must still run on every access.
+        // Each slot retains at most one exact name, never a class or an exception.
+        final boolean cache = misses != null && Global.instance().isOfContext(cacheContext);
+        final int slot = cache ? name.hashCode() & (misses.length() - 1) : 0;
+        if (cache && name.equals(misses.get(slot))) {
+            return null;
+        }
         final int len = args.length;
 
         for (int i = len - 1; i > -1; i--) {
@@ -121,6 +129,9 @@ public final class NativeJavaImporter extends ScriptObject {
                     // IGNORE
                 }
             }
+        }
+        if (cache) {
+            misses.set(slot, name);
         }
         return null;
     }

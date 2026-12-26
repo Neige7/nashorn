@@ -65,6 +65,9 @@ public final class ScriptEnvironment {
     /** Current Options object. */
     private final Options options;
 
+    /** Reuse failed import lookups on a fixed class path. */
+    public final boolean _cache_import_misses;
+
     /** Size of the per-global Class cache size */
     public final int     _class_cache_size;
 
@@ -255,6 +258,7 @@ public final class ScriptEnvironment {
         this.namespace = new Namespace();
         this.options = options;
 
+        _cache_import_misses  = options.getBoolean("cache.import.misses");
         _class_cache_size     = options.getInteger("class.cache.size");
         _classpath            = options.getString("classpath");
         _compile_only         = options.getBoolean("compile.only");

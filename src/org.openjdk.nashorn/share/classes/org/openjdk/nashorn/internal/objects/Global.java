@@ -2091,12 +2091,22 @@ public final class Global extends Scope {
         return this.builtinJavaImporter;
     }
 
+    boolean cacheImportMisses() {
+        // ClassFilter decisions can change even when the class path is fixed.
+        return context.getEnv()._cache_import_misses && context.getClassFilter() == null;
+    }
+
     private synchronized ScriptObject getBuiltinJavaApi() {
         if (getContext().getEnv()._no_java) {
             throw new IllegalStateException();
         }
         if (this.builtinJavaApi == null) {
             this.builtinJavaApi = initConstructor("Java", ScriptObject.class);
+            if (cacheImportMisses()) {
+                // Let mozilla_compat.js recognize the original resolver, not a replacement Java.type.
+                ((ScriptFunction)builtinJavaApi.get("type")).addOwnProperty("cacheImportMisses",
+                        Attribute.NON_ENUMERABLE_CONSTANT, true);
+            }
             this.builtInJavaExtend = (ScriptFunction)builtinJavaApi.get("extend");
             this.builtInJavaTo = (ScriptFunction)builtinJavaApi.get("to");
         }

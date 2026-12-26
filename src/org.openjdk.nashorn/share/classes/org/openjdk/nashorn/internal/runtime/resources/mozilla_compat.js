@@ -55,14 +55,34 @@ Object.defineProperty(this, "importPackage", {
         var _packages = [];
         var global = this;
         var oldNoSuchProperty = global.__noSuchProperty__;
+        var cacheType, classNotFound, misses;
+        var missCount = 0;
+        var create = Object.create;
         var __noSuchProperty__ = function(name) {
             'use strict';
-            for (var i in _packages) {
-                try {
-                    var type = Java.type(_packages[i] + "." + name);
-                    global[name] = type;
-                    return type;
-                } catch (e) {}
+            var count = _packages.length;
+            var cache = count && cacheType && Java && Java.type === cacheType && typeof name === 'string';
+            // Packages are append-only. A new import invalidates all earlier misses.
+            if (!cache || misses[name] !== count) {
+                for (var i = 0; i < count; i++) {
+                    try {
+                        var type = Java.type(_packages[i] + "." + name);
+                        global[name] = type;
+                        return type;
+                    } catch (e) {
+                        if (cache && !(e instanceof classNotFound)) {
+                            cache = false;
+                        }
+                    }
+                }
+                if (cache) {
+                    if (missCount === 256) {
+                        misses = create(null);
+                        missCount = 0;
+                    }
+                    misses[name] = count;
+                    missCount++;
+                }
             }
 
             if (oldNoSuchProperty) {
@@ -83,6 +103,19 @@ Object.defineProperty(this, "importPackage", {
 
         var prefix = "[JavaPackage ";
         return function() {
+            if (cacheType === undefined) {
+                cacheType = null;
+                try {
+                    var type = Java.type;
+                    if (type.cacheImportMisses === true) {
+                        classNotFound = type("java.lang.ClassNotFoundException");
+                        misses = create(null);
+                        cacheType = type;
+                    }
+                } catch (e) {
+                    // Java access may be unavailable. Keep the original fallback.
+                }
+            }
             for (var i in arguments) {
                 var pkgName = arguments[i];
                 if ((typeof pkgName) != 'string') {

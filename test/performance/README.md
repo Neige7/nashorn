@@ -12,6 +12,8 @@
 
 [15.7.15 父子接口默认方法分派与密封类型报错](results/dispatch.md)
 
+[JavaImporter、importPackage 和 importClass 的重复执行与回调开销](results/imports.md)
+
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
 ## 复跑

@@ -58,6 +58,7 @@ import javax.script.ScriptEngineFactory;
 import javax.script.ScriptEngineManager;
 import javax.script.ScriptException;
 import javax.script.SimpleScriptContext;
+import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.testng.annotations.Test;
 
@@ -110,6 +111,137 @@ public class ScriptEngineTest {
         } catch (final Exception exp) {
             exp.printStackTrace();
             fail(exp.getMessage());
+        }
+    }
+
+    private static final class ImportLoader extends ClassLoader {
+        int lookups;
+        boolean hideMap;
+        boolean failMap;
+
+        @Override
+        public Class<?> loadClass(final String name) throws ClassNotFoundException {
+            if (name.endsWith("optionalValue") || name.endsWith("__noSuchProperty__")) {
+                lookups++;
+            }
+            if (name.equals("java.util.HashMap")) {
+                if (hideMap) {
+                    throw new ClassNotFoundException(name);
+                }
+                if (failMap) {
+                    throw new IllegalStateException(name);
+                }
+            }
+            return super.loadClass(name);
+        }
+    }
+
+    @Test
+    public void repeatedImportMiss() throws Exception {
+        for (final boolean compat : new boolean[] {false, true}) {
+            final ImportLoader loader = new ImportLoader();
+            final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine(
+                    new String[] {"--cache-import-misses"}, loader);
+            engine.eval(compat ? "load('nashorn:mozilla_compat.js'); importPackage(java.util, java.io)" :
+                    "var imports = new JavaImporter(java.util, java.io)");
+            final String scope = compat ? "" : "with (imports) ";
+            final CompiledScript read = ((Compilable)engine).compile(scope + "{ typeof optionalValue }");
+            engine.eval("function check() { " + scope + "{ return typeof optionalValue } }");
+            assertEquals(read.eval(), "undefined");
+            assertTrue(loader.lookups > 0);
+            final int lookups = loader.lookups;
+            assertEquals(read.eval(), "undefined");
+            assertEquals(((Invocable)engine).invokeFunction("check"), "undefined");
+            assertEquals(loader.lookups, lookups);
+
+            // A failed class lookup must never hide a new binding or a property on the importer.
+            engine.put("optionalValue", 42);
+            assertEquals(read.eval(), "number");
+            if (!compat) {
+                engine.eval("imports.optionalValue = 'local'");
+                assertEquals(read.eval(), "string");
+                engine.eval("delete imports.optionalValue");
+                assertEquals(read.eval(), "number");
+            }
+        }
+    }
+
+    @Test
+    public void importPackageFallbackAndOrder() throws Exception {
+        final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine("--cache-import-misses");
+        engine.eval("var fallback = 0; function __noSuchProperty__(key) { return ++fallback }" +
+                "load('nashorn:mozilla_compat.js'); importPackage('java.sql')");
+        assertEquals(engine.eval("fallback = 0; unresolved; unresolved === 2"), true);
+        assertEquals(engine.eval("typeof HashMap"), "number");
+        engine.eval("importPackage(java.util, 'java.util', 'java.util.Map')");
+        assertEquals(engine.eval("HashMap === java.util.HashMap && Entry === java.util.Map.Entry"), true);
+        assertEquals(engine.eval("Date === java.sql.Date"), false); // existing JS Date wins
+        assertEquals(engine.eval("delete this.Date; Date === java.sql.Date"), true);
+        assertEquals(engine.eval("with (new JavaImporter(java.sql, java.util)) { Date === java.util.Date }"), true);
+        assertEquals(engine.eval("importClass(java.util.Date); Date === java.util.Date"), true);
+    }
+
+    @Test
+    public void importPackageRetry() throws Exception {
+        final ImportLoader loader = new ImportLoader();
+        final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine(
+                new String[] {"--cache-import-misses"}, loader);
+        engine.eval("load('nashorn:mozilla_compat.js'); importPackage('java.util')");
+        loader.failMap = true;
+        assertEquals(engine.eval("typeof HashMap"), "undefined");
+        loader.failMap = false;
+        assertEquals(engine.eval("HashMap === java.util.HashMap"), true);
+
+        assertEquals(engine.eval("typeof optionalValue"), "undefined");
+        engine.eval("var original = Java.type; Java.type = function(name) { return 42; }");
+        assertEquals(engine.eval("optionalValue"), 42);
+        engine.eval("Java.type = original; delete this.optionalValue");
+        assertEquals(engine.eval("typeof optionalValue"), "undefined");
+        try {
+            engine.eval("optionalValue");
+            fail("Expected a ReferenceError after a cached miss");
+        } catch (final ScriptException expected) {
+            assertTrue(expected.getMessage().contains("ReferenceError"));
+        }
+    }
+
+    @Test
+    public void importPackageContextSwitch() throws Exception {
+        final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine("--cache-import-misses");
+        final ScriptContext first = engine.getContext();
+        final ScriptContext second = new SimpleScriptContext();
+        second.setBindings(first.getBindings(ScriptContext.ENGINE_SCOPE), ScriptContext.ENGINE_SCOPE);
+        engine.eval("load('nashorn:mozilla_compat.js'); importPackage('java.util')");
+        final CompiledScript read = ((Compilable)engine).compile("context");
+        assertSame(read.eval(first), first);
+        assertSame(read.eval(second), second);
+        assertSame(read.eval(first), first);
+    }
+
+    @Test
+    public void dynamicImportVisibility() throws Exception {
+        for (final boolean compat : new boolean[] {false, true}) {
+            final String init = compat ? "load('nashorn:mozilla_compat.js'); importPackage('java.util')" :
+                    "var imports = new JavaImporter(java.util)";
+            final String script = compat ? "typeof HashMap" : "with (imports) { typeof HashMap }";
+            final ImportLoader loader = new ImportLoader();
+            loader.hideMap = true;
+            final NashornScriptEngineFactory factory = new NashornScriptEngineFactory();
+            final ScriptEngine engine = factory.getScriptEngine(loader);
+            engine.eval(init);
+            final CompiledScript read = ((Compilable)engine).compile(script);
+            assertEquals(read.eval(), "undefined");
+            loader.hideMap = false;
+            assertEquals(read.eval(), "function");
+
+            final AtomicBoolean visible = new AtomicBoolean();
+            final ScriptEngine filtered = factory.getScriptEngine(new String[] {"--cache-import-misses"}, loader,
+                    name -> !name.equals("java.util.HashMap") || visible.get());
+            filtered.eval(init);
+            final CompiledScript check = ((Compilable)filtered).compile(script);
+            assertEquals(check.eval(), "undefined");
+            visible.set(true);
+            assertEquals(check.eval(), "function");
         }
     }
 
