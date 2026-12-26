@@ -24,6 +24,7 @@
  */
 package org.openjdk.nashorn.internal.runtime.linker.test;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.Deque;
@@ -177,6 +178,32 @@ public class JavaAdapterTest {
         ((Runnable)hook).run();
         Assert.assertEquals(((IntSupplier)hook).getAsInt(), 1);
         Assert.assertEquals(hook.call(3), 5);
+    }
+
+    public static class ConstructorString {
+        final String initial = toString();
+
+        @Override public String toString() { return "base"; }
+    }
+
+    @Test
+    public static void testConstructorToString() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Base", ConstructorString.class);
+        e.eval("var Ext = Java.extend(Base.static), impl = {toString: function(){return 'js'}}");
+        final ConstructorString empty = (ConstructorString)e.eval("new Ext({})");
+        Assert.assertEquals(empty.initial, "base");
+        Assert.assertEquals(empty.toString(), "base");
+        final ConstructorString instance = (ConstructorString)e.eval("new Ext(impl)");
+        Assert.assertEquals(instance.initial, "base");
+        Assert.assertEquals(instance.toString(), "js");
+        e.eval("delete impl.toString");
+        Assert.assertEquals(instance.toString(), "base");
+        final ConstructorString shared = (ConstructorString)e.eval(
+                "new (Java.extend(Base.static, {toString: function(){return 'shared'}}))()");
+        Assert.assertEquals(shared.initial, "shared");
+        Assert.assertEquals(shared.toString(), "shared");
+        Assert.assertNull(Context.getGlobal());
     }
 
     public abstract static class Task {
@@ -382,6 +409,77 @@ public class JavaAdapterTest {
 
     public interface ThrowingRunnable {
         public void run() throws Throwable;
+    }
+
+    public interface CheckedAction {
+        void run() throws IOException, ReflectiveOperationException;
+    }
+
+    public interface NarrowAction {
+        void run() throws FileNotFoundException, InterruptedException;
+    }
+
+    @Test
+    public static void testConflictingThrows() throws Exception {
+        final ScriptEngine e = createEngine();
+        final IOException failure = new IOException("checked");
+        e.put("Checked", CheckedAction.class);
+        e.put("host", (Callable<Void>)() -> { throw failure; });
+        e.eval("var impl = {run: function(){host.call()}}");
+        for (final String types : new String[]{"Checked.static, java.lang.Runnable", "java.lang.Runnable, Checked.static"}) {
+            for (final String expression : new String[]{"new (Java.extend(" + types + "))(impl)",
+                    "new (Java.extend(" + types + ", impl))()"}) {
+                final Runnable task = (Runnable)e.eval(expression);
+                try {
+                    task.run();
+                    Assert.fail("Expected wrapped IOException");
+                } catch (final RuntimeException ex) {
+                    Assert.assertSame(ex.getCause(), failure);
+                }
+                Assert.assertEquals(task.getClass().getMethod("run").getExceptionTypes().length, 0);
+                Assert.assertNull(Context.getGlobal());
+            }
+        }
+    }
+
+    @Test
+    public static void testIntersectingThrows() throws Throwable {
+        final ScriptEngine e = createEngine();
+        e.put("Any", ThrowingRunnable.class);
+        e.put("Checked", CheckedAction.class);
+        e.put("Narrow", NarrowAction.class);
+        for (final String types : new String[]{"Any.static, Checked.static, Narrow.static",
+                "Narrow.static, Checked.static, Any.static"}) {
+            final ThrowingRunnable task = (ThrowingRunnable)e.eval(
+                    "new (Java.extend(" + types + "))(function(){host.call()})");
+            Assert.assertEquals(task.getClass().getMethod("run").getExceptionTypes(),
+                    new Class<?>[]{FileNotFoundException.class});
+            final FileNotFoundException common = new FileNotFoundException("common");
+            e.put("host", (Callable<Void>)() -> { throw common; });
+            try {
+                task.run();
+                Assert.fail("Expected shared exception");
+            } catch (final FileNotFoundException ex) {
+                Assert.assertSame(ex, common);
+            }
+            final IOException other = new IOException("other");
+            e.put("host", (Callable<Void>)() -> { throw other; });
+            try {
+                task.run();
+                Assert.fail("Expected wrapped IOException");
+            } catch (final RuntimeException ex) {
+                Assert.assertSame(ex.getCause(), other);
+            }
+            final AssertionError error = new AssertionError("unchecked");
+            e.put("host", (Callable<Void>)() -> { throw error; });
+            try {
+                task.run();
+                Assert.fail("Expected unchecked error");
+            } catch (final AssertionError ex) {
+                Assert.assertSame(ex, error);
+            }
+            Assert.assertNull(Context.getGlobal());
+        }
     }
 
     @Test

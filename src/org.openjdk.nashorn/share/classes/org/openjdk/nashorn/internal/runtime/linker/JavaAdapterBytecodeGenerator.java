@@ -52,9 +52,12 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
@@ -226,7 +229,7 @@ final class JavaAdapterBytecodeGenerator {
     private final Set<String> abstractMethodNames = new HashSet<>();
     private final String samName;
     private final Set<MethodInfo> finalMethods = new HashSet<>(EXCLUDED);
-    private final Set<MethodInfo> methodInfos = new HashSet<>();
+    private final Map<MethodInfo, Class<?>[]> methodInfos = new HashMap<>();
     private final boolean autoConvertibleFromFunction;
 
     private final ClassWriter cw;
@@ -596,9 +599,7 @@ final class JavaAdapterBytecodeGenerator {
     }
 
     private void generateMethods() {
-        for(final MethodInfo mi: methodInfos) {
-            generateMethod(mi);
-        }
+        methodInfos.forEach(this::generateMethod);
     }
 
     /**
@@ -622,10 +623,10 @@ final class JavaAdapterBytecodeGenerator {
      * is wrapped into a {@link RuntimeException} and the runtime exception is
      * thrown.
      * @param mi the method info describing the method to be generated.
+     * @param exceptions exceptions permitted by all declarations of this method.
      */
-    private void generateMethod(final MethodInfo mi) {
+    private void generateMethod(final MethodInfo mi, final Class<?>[] exceptions) {
         final Method method = mi.method;
-        final Class<?>[] exceptions = method.getExceptionTypes();
         final String[] exceptionNames = getExceptionNames(exceptions);
         final MethodType type = mi.type;
         final String methodDesc = type.toMethodDescriptorString();
@@ -700,6 +701,11 @@ final class JavaAdapterBytecodeGenerator {
         // not a ScriptFunction. We need to emit a GET_METHOD_PROPERTY Nashorn
         // invokedynamic.
 
+        // The superclass constructor can call virtual methods before the instance
+        // delegate is installed. Fall back before inspecting its own properties.
+        loadField(mv, DELEGATE_FIELD_NAME, SCRIPT_OBJECT_TYPE_DESCRIPTOR);
+        mv.ifnull(defaultBehavior);
+
         if(name.equals("toString")) {
             // Since every JS Object has a toString, we only override
             // "String toString()" it if it's explicitly specified on the object.
@@ -710,11 +716,6 @@ final class JavaAdapterBytecodeGenerator {
             mv.ifeq(defaultBehavior);
         }
 
-        loadField(mv, DELEGATE_FIELD_NAME, SCRIPT_OBJECT_TYPE_DESCRIPTOR);
-        //For the cases like scripted overridden methods invoked from super constructors get adapter global/delegate fields as null, since we
-        //cannot set these fields before invoking super constructor better solution is opt out of scripted overridden method if global/delegate fields
-        //are null and invoke super method instead
-        mv.ifnull(defaultBehavior);
         loadField(mv, DELEGATE_FIELD_NAME, SCRIPT_OBJECT_TYPE_DESCRIPTOR);
         mv.dup();
         // stack: [delegate, delegate]
@@ -984,7 +985,7 @@ final class JavaAdapterBytecodeGenerator {
     }
 
     private void generateSuperMethods() {
-        for(final MethodInfo mi: methodInfos) {
+        for(final MethodInfo mi: methodInfos.keySet()) {
             if(!Modifier.isAbstract(mi.method.getModifiers())) {
                 generateSuperMethod(mi);
             }
@@ -1066,9 +1067,28 @@ final class JavaAdapterBytecodeGenerator {
         return ACC_PUBLIC | (method.isVarArgs() ? ACC_VARARGS : 0);
     }
 
+    // For each compatible pair, only the narrower exception can escape both
+    // declarations. RuntimeException and Error are always rethrown separately.
+    private static Class<?>[] intersectExceptions(final Class<?>[] left, final Class<?>[] right) {
+        if (left.length == 0 || right.length == 0) {
+            return left.length == 0 ? left : right;
+        }
+        final Set<Class<?>> common = new LinkedHashSet<>();
+        for (final Class<?> a : left) {
+            for (final Class<?> b : right) {
+                if (a.isAssignableFrom(b)) {
+                    common.add(b);
+                } else if (b.isAssignableFrom(a)) {
+                    common.add(a);
+                }
+            }
+        }
+        return common.toArray(new Class<?>[0]);
+    }
+
     /**
      * Gathers methods that can be implemented or overridden from the specified type into this factory's
-     * {@link #methodInfos} set. It will add all non-final, non-static methods that are either public or protected from
+     * {@link #methodInfos} map. It will add all non-final, non-static methods that are either public or protected from
      * the type if the type itself is public. If the type is a class, the method will recursively invoke itself for its
      * superclass and the interfaces it implements, and add further methods that were not directly declared on the
      * class.
@@ -1096,8 +1116,14 @@ final class JavaAdapterBytecodeGenerator {
                     final MethodInfo mi = new MethodInfo(typeMethod);
                     if (Modifier.isFinal(m) || isCallerSensitive(typeMethod)) {
                         finalMethods.add(mi);
-                    } else if (!finalMethods.contains(mi) && methodInfos.add(mi) && Modifier.isAbstract(m)) {
-                        abstractMethodNames.add(mi.getName());
+                    } else if (!finalMethods.contains(mi)) {
+                        final Class<?>[] exceptions = typeMethod.getExceptionTypes();
+                        final Class<?>[] previous = methodInfos.putIfAbsent(mi, exceptions);
+                        if (previous != null) {
+                            methodInfos.put(mi, intersectExceptions(previous, exceptions));
+                        } else if (Modifier.isAbstract(m)) {
+                            abstractMethodNames.add(mi.getName());
+                        }
                     }
                 }
             }
