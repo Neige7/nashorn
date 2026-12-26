@@ -246,6 +246,83 @@ public class ExtensionMethodTest {
     }
 
     @Test
+    public void scriptExtensionChurn() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.put("host", new Host());
+        e.eval("var H=host.getClass(), key='flip', a=function(){return 'a'}, b=function(){return 'b'}");
+        final CompiledScript call = e.compile("host.flip() + host[key]()");
+        final CompiledScript probe = e.compile("typeof host.flip + '/' + typeof host[key]");
+        final CompiledScript register = e.compile("Java.registerExtension(H,key,a); var saved=host.flip");
+        final CompiledScript replace = e.compile("Java.registerExtension(H,key,b); Java.registerExtension(H,key,b);" +
+                "host.flip === saved && Function.prototype.call.call(saved,host)");
+        final CompiledScript remove = e.compile("Java.unregisterExtension(H,key,0)");
+        for (int i = 0; i < 40; i++) {
+            assertEquals(probe.eval(), "undefined/undefined");
+            register.eval();
+            assertEquals(call.eval(), "aa");
+            assertEquals(probe.eval(), "function/function");
+            assertEquals(replace.eval(), "b");
+            assertEquals(call.eval(), "bb");
+            assertEquals(remove.eval(), true);
+        }
+        assertEquals(probe.eval(), "undefined/undefined");
+        e.registerExtension(Host.class, "flip", (h, args) -> "java");
+        assertEquals(call.eval(), "javajava");
+        missing(e.compile("Function.prototype.call.call(saved,host)"));
+        register.eval();
+        assertEquals(call.eval(), "aa");
+        assertTrue(e.unregisterExtension(Host.class, "flip"));
+        missing(call);
+    }
+
+    @Test
+    public void scriptExtensionReceiverOrder() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.put("host", new Host());
+        e.eval("var C=Java.type('" + Child.class.getName() + "'), O=Java.type('" + Other.class.getName() + "');" +
+                "var child=function(){return 'child'}, other=function(){return 'other'}");
+        final CompiledScript call = e.compile("host.label()");
+        e.eval("Java.registerExtension(C,'label',child); Java.registerExtension(O,'label',other)");
+        assertEquals(call.eval(), "other");
+        // Registering even the same function again changes precedence between unrelated interfaces.
+        e.eval("Java.registerExtension(C,'label',child)");
+        assertEquals(call.eval(), "child");
+        e.registerExtension(Other.class, "label", (o, args) -> "java");
+        assertEquals(call.eval(), "java");
+        assertTrue(e.unregisterExtension(Other.class, "label"));
+        assertEquals(call.eval(), "child");
+        e.eval("Java.registerExtension(O,'label',other)");
+        assertEquals(call.eval(), "other");
+    }
+
+    @Test
+    public void scriptExtensionSparseArity() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.eval("var S=Java.type('java.lang.String'), args=[]; for(var i=0;i<125;i++) args.push('v'+i);" +
+                "Java.registerExtension(S,'pick',function(){return 0});" +
+                "Java.registerExtension(S,'pick',Function(args.join(','),'return v124'))");
+        final CompiledScript call = e.compile("'x'.pick(" + String.join(",", Collections.nCopies(125, "42")) + ")");
+        assertEquals(((Number)call.eval()).intValue(), 42);
+        assertEquals(e.eval("Java.unregisterExtension(S,'pick',2147483647)"), false);
+        assertEquals(e.eval("Java.unregisterExtension(S,'pick',124)"), false);
+        assertEquals(e.eval("Java.unregisterExtension(S,'pick',125)"), true);
+        missing(call);
+        assertEquals(e.eval("'x'.pick()"), 0);
+        assertEquals(e.eval("Java.unregisterExtension(S,'pick',0) && typeof 'x'.pick"), "undefined");
+    }
+
+    @Test
+    public void scriptExtensionReceiverBoxing() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.eval("var box=function(){return typeof this + '/' + this.valueOf()};" +
+                "Java.registerExtension(Java.type('java.io.Serializable'),'box',box)");
+        assertEquals(e.eval("'s'.box() + (7).box() + true.box()"), "object/sobject/7object/true");
+        e.eval("Java.registerExtension(Java.type('java.lang.Number'),'box',box);" +
+                "Java.registerExtension(Java.type('java.lang.Boolean'),'box',box)");
+        assertEquals(e.eval("(1.5).box() + false.box()"), "object/1.5object/false");
+    }
+
+    @Test
     public void scriptExtensionIsolation() throws ScriptException {
         final NashornScriptEngine e = engine();
         final NashornScriptEngine other = engine();

@@ -260,10 +260,13 @@ public class MultipleEngineTest {
         engine.put("key", "extra");
         engine.put("plugin", plugin);
         engine.registerExtension(live.getClass(), "extra", (self, args) -> "live!");
-        engine.registerExtension(type, "extra", (self, args) -> self == plugin ? "old" : "wrong");
         engine.registerExtension(String.class, "tag", (self, args) -> plugin == null ? "bad" : "tag");
-        assertEquals(compiled.eval(), "oldoldtag");
-        assertTrue(engine.unregisterExtension(type, "extra"));
+        // Keep the compiled script alive after its named and indexed getters have repeatedly relinked.
+        for (int i = 0; i < 32; i++) {
+            engine.registerExtension(type, "extra", (self, args) -> self == plugin ? "old" : "wrong");
+            assertEquals(compiled.eval(), "oldoldtag");
+            assertTrue(engine.unregisterExtension(type, "extra"));
+        }
         engine.registerExtension(String.class, "tag", (self, args) -> "ok");
         engine.put("plugin", live);
         return new WeakReference<>(retiring, queue);

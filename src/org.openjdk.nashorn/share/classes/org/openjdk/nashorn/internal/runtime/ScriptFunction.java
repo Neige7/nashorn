@@ -629,12 +629,20 @@ public class ScriptFunction extends ScriptObject {
     /**
      * Get a generic invoker with a dynamic, non-null extension receiver.
      * @param arity number of positional arguments
+     * @param receiverType registered receiver class or interface
      * @return the callee-bound invoker, including non-strict primitive boxing
      */
-    public final MethodHandle getExtensionInvoker(final int arity) {
+    public final MethodHandle getExtensionInvoker(final int arity, final Class<?> receiverType) {
         final MethodType type = MethodType.genericMethodType(arity + 1);
         final MethodHandle invoker = getCallMethodHandle(type, null).asType(type);
-        return needsWrappedThis() ? MH.filterArguments(invoker, 0, WRAPFILTER) : invoker;
+        // Only strings, numbers and booleans can need boxing. A Number subclass
+        // can implement an arbitrary interface, so keep the dynamic check there.
+        if (needsWrappedThis() && (receiverType.isInterface() || receiverType == Object.class ||
+                receiverType == String.class || receiverType == ConsString.class || receiverType == Boolean.class ||
+                Number.class.isAssignableFrom(receiverType))) {
+            return MH.filterArguments(invoker, 0, WRAPFILTER);
+        }
+        return invoker;
     }
 
     /**

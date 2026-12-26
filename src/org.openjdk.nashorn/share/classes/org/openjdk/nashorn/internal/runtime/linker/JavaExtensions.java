@@ -25,12 +25,14 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.SwitchPoint;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import jdk.dynalink.CallSiteDescriptor;
 import jdk.dynalink.StandardOperation;
@@ -42,19 +44,25 @@ import org.openjdk.nashorn.api.scripting.AbstractJSObject;
 import org.openjdk.nashorn.api.scripting.JSObject;
 import org.openjdk.nashorn.api.scripting.NashornException;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
+import org.openjdk.nashorn.internal.objects.Global;
 import org.openjdk.nashorn.internal.runtime.ConsString;
 import org.openjdk.nashorn.internal.runtime.Context;
+import org.openjdk.nashorn.internal.runtime.JSONListAdapter;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
+import org.openjdk.nashorn.internal.runtime.ScriptRuntime;
 
 /** Receiver types and callbacks are owned by one engine, never by a VM-wide class cache. */
 public final class JavaExtensions {
     private static final Lookup LOOKUP = new Lookup(MethodHandles.lookup());
     private static final MethodHandle CHECK_KEY = LOOKUP.findOwnStatic(
             "checkKey", boolean.class, Set.class, String.class, Object.class, Object.class);
+    private static final MethodHandle GET_EXTENSION = LOOKUP.findOwnStatic(
+            "getExtension", Object.class, Getter.class, Object.class);
     private final Object owner = new Object();
     private final Map<String, Map<Class<?>, Method>> methods = new HashMap<>();
     private SwitchPoint switchPoint;
+    private AtomicBoolean invalidated;
     private Set<String> indexedNames;
 
     /** @see org.openjdk.nashorn.api.scripting.NashornScriptEngine#registerExtension */
@@ -71,23 +79,42 @@ public final class JavaExtensions {
             }
             return callback.apply(type.cast(receiver), args);
         };
-        invalidate();
     }
 
     /** Register a script function with its defining global and declared parameter count. */
     public synchronized void registerScript(final Class<?> type, final String name, final ScriptFunction function) {
         final Method method = methodForRegistration(type, name);
-        final ScriptOverloads next = new ScriptOverloads(type, name, method.target);
-        next.functions.put(ScriptFunction.G$length(function), new ScriptCallback(function));
-        method.target = next;
-        invalidate();
+        final int arity = ScriptFunction.G$length(function);
+        final ScriptOverloads previous = scriptOverloads(method);
+        final ScriptCallback current = previous == null ? null : previous.get(arity);
+        if (current == null || !current.isLocal() || current.function != function) {
+            method.target = new ScriptOverloads(type, name, previous, arity, new ScriptCallback(function));
+        }
     }
 
     private Method methodForRegistration(final Class<?> type, final String name) {
-        final Map<Class<?>, Method> overloads = methods.computeIfAbsent(name, n -> new LinkedHashMap<>());
+        Map<Class<?>, Method> overloads = methods.get(name);
+        if (overloads == null) {
+            final Method method = new Method(owner, name);
+            methods.put(name, Collections.singletonMap(type, method));
+            invalidate();
+            return method;
+        }
+        // Replacing the only receiver cannot affect resolution. Already linked
+        // getters and saved references read the same Method's volatile target.
+        if (overloads.size() == 1) {
+            final Method previous = overloads.get(type);
+            if (previous != null) {
+                return previous;
+            }
+            overloads = new LinkedHashMap<>(overloads);
+            methods.put(name, overloads);
+        }
+        // The most recently registered of unrelated interfaces wins.
         final Method previous = overloads.remove(type);
         final Method method = previous != null ? previous : new Method(owner, name);
         overloads.put(type, method);
+        invalidate();
         return method;
     }
 
@@ -95,18 +122,15 @@ public final class JavaExtensions {
     public synchronized boolean unregisterScript(final Class<?> type, final String name, final int arity) {
         final Map<Class<?>, Method> overloads = methods.get(name);
         final Method method = overloads == null ? null : overloads.get(type);
-        if (method == null || !(method.target instanceof ScriptOverloads)) {
+        final ScriptOverloads previous = scriptOverloads(method);
+        if (previous == null || previous.get(arity) == null) {
             return false;
         }
-        final ScriptOverloads next = new ScriptOverloads(type, name, method.target);
-        if (next.functions.remove(arity) == null) {
-            return false;
-        }
-        if (next.functions.isEmpty()) {
+        if (previous.size == 1) {
             return unregister(type, name);
         }
         // The receiver type and method identity are unchanged. Saved references see the new snapshot too.
-        method.target = next;
+        method.target = new ScriptOverloads(type, name, previous, arity, null);
         return true;
     }
 
@@ -114,14 +138,16 @@ public final class JavaExtensions {
     public synchronized boolean unregister(final Class<?> type, final String name) {
         Objects.requireNonNull(type);
         final Map<Class<?>, Method> overloads = methods.get(Objects.requireNonNull(name));
-        final Method method = overloads == null ? null : overloads.remove(type);
+        final Method method = overloads == null ? null : overloads.get(type);
         if (method == null) {
             return false;
         }
         // A dormant call site or an explicit JS reference can outlive invalidation.
         method.target = null;
-        if (overloads.isEmpty()) {
+        if (overloads.size() == 1) {
             methods.remove(name);
+        } else {
+            overloads.remove(type);
         }
         invalidate();
         return true;
@@ -129,9 +155,57 @@ public final class JavaExtensions {
 
     private void invalidate() {
         indexedNames = null;
+        if (invalidated != null) {
+            invalidated.set(true);
+            invalidated = null;
+        }
         if (switchPoint != null) {
             SwitchPoint.invalidateAll(new SwitchPoint[] { switchPoint });
             switchPoint = null;
+        }
+    }
+
+    // An unstable named getter still has the bean linker's exact class guard.
+    // Keep only a revocable Method (or undefined) and an engine-local version,
+    // never the receiver class, registry or callback itself.
+    static MethodHandle dynamicGetter(final String name) {
+        return GET_EXTENSION.bindTo(new Getter(name));
+    }
+
+    private static Object getExtension(final Getter getter, final Object receiver) {
+        final Resolution cached = getter.cached;
+        if (cached != null && !cached.invalidated.get()) {
+            return cached.value;
+        }
+        return Context.getContext().getExtensions().resolve(getter, receiver.getClass());
+    }
+
+    private synchronized Object resolve(final Getter getter, final Class<?> receiver) {
+        if (invalidated == null) {
+            invalidated = new AtomicBoolean();
+        }
+        final Object method = lookup(receiver, getter.name);
+        final Object value = method == null ? ScriptRuntime.UNDEFINED : method;
+        getter.cached = new Resolution(invalidated, value);
+        return value;
+    }
+
+    private static final class Getter {
+        final String name;
+        volatile Resolution cached;
+
+        Getter(final String name) {
+            this.name = name;
+        }
+    }
+
+    private static final class Resolution {
+        final AtomicBoolean invalidated;
+        final Object value;
+
+        Resolution(final AtomicBoolean invalidated, final Object value) {
+            this.invalidated = invalidated;
+            this.value = value;
         }
     }
 
@@ -234,12 +308,17 @@ public final class JavaExtensions {
     static MethodHandle linkScriptCall(final Object callee, final int arity, final MethodHandle fallback) {
         // Don't add a second dispatch to sites that start out crossing globals.
         final ScriptOverloads methods = scriptOverloads(callee);
-        final ScriptCallback callback = methods == null ? null : methods.functions.get(arity);
-        if (callback == null || callback.localFunction() == null || ScriptCallback.INIT_ERROR == null) {
+        final ScriptCallback callback = methods == null ? null : methods.get(arity);
+        if (callback == null || !callback.isLocal() || ScriptCallback.INIT_ERROR == null) {
             return fallback;
         }
-        final MethodHandle invoke = MethodHandles.catchException(
-                MethodHandles.exactInvoker(MethodType.genericMethodType(arity + 1)), Throwable.class, RETHROW);
+        // Keep the argument and result conversions on the stable side of the
+        // indirect call. They are identical for every callback of this arity.
+        final MethodHandle[] filters = new MethodHandle[arity + 1];
+        Arrays.fill(filters, UNWRAP);
+        final MethodHandle target = MethodHandles.exactInvoker(MethodType.genericMethodType(arity + 1));
+        final MethodHandle invoke = MethodHandles.catchException(MethodHandles.filterReturnValue(
+                MethodHandles.filterArguments(target, 1, filters), WRAP), Throwable.class, RETHROW);
         final MethodHandle call = MethodHandles.guardWithTest(HAS_INVOKER,
                 MethodHandles.dropArguments(invoke, 1, JSObject.class),
                 MethodHandles.dropArguments(fallback, 0, MethodHandle.class));
@@ -253,8 +332,17 @@ public final class JavaExtensions {
 
     private static MethodHandle findInvoker(final int arity, final JSObject callee, final Object receiver) {
         final ScriptOverloads methods = scriptOverloads(callee);
-        final ScriptCallback callback = methods == null ? null : methods.functions.get(arity);
-        return callback != null && methods.type.isInstance(receiver) ? callback.invoker(arity) : null;
+        final ScriptCallback callback = methods == null ? null : methods.get(arity);
+        return callback != null && methods.type.isInstance(receiver) ? callback.invoker(arity, methods.type) : null;
+    }
+
+    private static Object unwrap(final Object value) {
+        return value instanceof ScriptObjectMirror || value instanceof JSONListAdapter ?
+                ScriptObjectMirror.unwrap(value, Context.getGlobal()) : value;
+    }
+
+    private static Object wrap(final Object value) {
+        return NashornBeansLinker.exportArgument(value, true);
     }
 
     // Preserve ScriptRuntime.apply and ScriptObjectMirror.call exception semantics.
@@ -273,14 +361,14 @@ public final class JavaExtensions {
             int.class, JSObject.class, Object.class);
     private static final MethodHandle HAS_INVOKER = LOOKUP.findStatic(Objects.class, "nonNull",
             MethodType.methodType(boolean.class, Object.class)).asType(MethodType.methodType(boolean.class, MethodHandle.class));
-    private static final MethodHandle UNWRAP = LOOKUP.findStatic(ScriptObjectMirror.class, "unwrap",
-            MethodType.methodType(Object.class, Object.class, Object.class));
-    private static final MethodHandle WRAP = LOOKUP.findStatic(ScriptObjectMirror.class, "wrap",
-            MethodType.methodType(Object.class, Object.class, Object.class));
+    private static final MethodHandle UNWRAP = LOOKUP.findOwnStatic("unwrap", Object.class, Object.class);
+    private static final MethodHandle WRAP = LOOKUP.findOwnStatic("wrap", Object.class, Object.class);
 
     private static final class ScriptCallback {
         private static final MethodHandle INIT_ERROR = errorInitializer();
-        final ScriptObjectMirror mirror;
+        private final Global global = Context.getGlobal();
+        private final ScriptFunction function;
+        private volatile ScriptObjectMirror mirror;
         private volatile MethodHandle invoker;
 
         // Reuse the package-private mirror boundary, including user-defined NashornException
@@ -296,30 +384,29 @@ public final class JavaExtensions {
         }
 
         ScriptCallback(final ScriptFunction function) {
-            mirror = (ScriptObjectMirror)ScriptObjectMirror.wrap(function, Context.getGlobal());
+            this.function = function;
         }
 
-        ScriptFunction localFunction() {
-            // Only the defining global can unwrap the callback. Other globals and
-            // foreign engines must go through Method.call and the mirror boundary.
-            final Object function = ScriptObjectMirror.unwrap(mirror, Context.getGlobal());
-            return function instanceof ScriptFunction ? (ScriptFunction)function : null;
+        boolean isLocal() {
+            return global == Context.getGlobal();
         }
 
-        MethodHandle invoker(final int arity) {
-            final ScriptFunction function = localFunction();
-            if (function == null) {
+        Object call(final Object receiver, final Object[] args) {
+            ScriptObjectMirror callback = mirror;
+            if (callback == null) {
+                callback = (ScriptObjectMirror)ScriptObjectMirror.wrap(function, global);
+                mirror = callback;
+            }
+            return callback.call(receiver, args);
+        }
+
+        MethodHandle invoker(final int arity, final Class<?> receiverType) {
+            if (!isLocal()) {
                 return null;
             }
             MethodHandle handle = invoker;
             if (handle == null) {
-                final Object global = Context.getGlobal();
-                handle = function.getExtensionInvoker(arity);
-                final MethodHandle unwrap = MethodHandles.insertArguments(UNWRAP, 1, global);
-                final MethodHandle[] filters = new MethodHandle[arity + 1];
-                Arrays.fill(filters, unwrap);
-                handle = MethodHandles.filterArguments(handle, 0, filters);
-                handle = MethodHandles.filterReturnValue(handle, MethodHandles.insertArguments(WRAP, 1, global));
+                handle = function.getExtensionInvoker(arity, receiverType);
                 invoker = handle;
             }
             return handle;
@@ -330,13 +417,36 @@ public final class JavaExtensions {
     private static final class ScriptOverloads implements BiFunction<Object, Object[], Object> {
         private final Class<?> type;
         private final String name;
-        private final Map<Integer, ScriptCallback> functions;
+        private final ScriptCallback[] functions;
+        private final int size;
 
-        ScriptOverloads(final Class<?> type, final String name, final BiFunction<Object, Object[], ?> previous) {
+        ScriptOverloads(final Class<?> type, final String name, final ScriptOverloads previous,
+                final int arity, final ScriptCallback callback) {
             this.type = type;
             this.name = name;
-            functions = previous instanceof ScriptOverloads ?
-                    new HashMap<>(((ScriptOverloads)previous).functions) : new HashMap<>();
+            // Function arity is bounded by ScriptFunctionData.MAX_ARITY. Never
+            // allocate from an unchecked argument count supplied to unregister.
+            if (previous == null) {
+                functions = new ScriptCallback[arity + 1];
+                size = 1;
+            } else if (callback == null && arity == previous.functions.length - 1) {
+                // The last overload is removed by unregister, so at least one remains.
+                int length = arity;
+                while (previous.functions[length - 1] == null) {
+                    length--;
+                }
+                functions = Arrays.copyOf(previous.functions, length);
+                size = previous.size - 1;
+                return;
+            } else {
+                functions = Arrays.copyOf(previous.functions, Math.max(arity + 1, previous.functions.length));
+                size = callback == null ? previous.size - 1 : previous.size + (functions[arity] == null ? 1 : 0);
+            }
+            functions[arity] = callback;
+        }
+
+        ScriptCallback get(final int arity) {
+            return arity >= 0 && arity < functions.length ? functions[arity] : null;
         }
 
         @Override
@@ -344,11 +454,11 @@ public final class JavaExtensions {
             if (!type.isInstance(receiver)) {
                 throw typeError("not.a.function", name);
             }
-            final ScriptCallback function = functions.get(args.length);
+            final ScriptCallback function = get(args.length);
             if (function == null) {
                 throw typeError("extension.no.overload", name, Integer.toString(args.length));
             }
-            return function.mirror.call(receiver, args);
+            return function.call(receiver, args);
         }
     }
 

@@ -173,8 +173,10 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
         beanServices.instanceLookup = true;
         GuardedInvocation link = beansLinker.getLinkerForClass(self.getClass()).getGuardedInvocation(request, beanServices);
         final CallSiteDescriptor desc = request.getCallSiteDescriptor();
-        if (link != null && beanServices.extensions != null) {
-            link = link.addSwitchPoint(beanServices.extensions);
+        if (link != null && beanServices.extensionLookup) {
+            if (beanServices.extensions != null) {
+                link = link.addSwitchPoint(beanServices.extensions);
+            }
             if (Bootstrap.isApplicationType(self.getClass())) {
                 // BeansLinker guards missing members by exact class. Do not pin the
                 // defining loader in an otherwise live script after unregister.
@@ -217,9 +219,16 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
                 !((NashornBeansLinkerServices)services).instanceLookup || Context.getGlobal() == null) {
             return null;
         }
+        final NashornBeansLinkerServices beanServices = (NashornBeansLinkerServices)services;
+        beanServices.extensionLookup = true;
+        // Repeated registration/removal can make a missing-member site unstable.
+        // Resolve it on demand without retaining the receiver class or an old Method.
+        if (request.isCallSiteUnstable() && !NashornCallSiteDescriptor.isOptimistic(request.getCallSiteDescriptor())) {
+            return JavaExtensions.dynamicGetter(name);
+        }
         final JavaExtensions extensions = Context.getContext().getExtensions();
         // Acquire before resolving both hits and misses so a concurrent update cannot be lost.
-        ((NashornBeansLinkerServices)services).extensions = extensions.switchPoint();
+        beanServices.extensions = extensions.switchPoint();
         final Object method = extensions.lookup(request.getReceiver().getClass(), name);
         return method == null ? null : MethodHandles.dropArguments(MethodHandles.constant(Object.class, method), 0, Object.class);
     }
@@ -318,6 +327,7 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
     private static class NashornBeansLinkerServices implements LinkerServices {
         private final LinkerServices linkerServices;
         private boolean instanceLookup;
+        private boolean extensionLookup;
         private SwitchPoint extensions;
 
         NashornBeansLinkerServices(final LinkerServices linkerServices) {
