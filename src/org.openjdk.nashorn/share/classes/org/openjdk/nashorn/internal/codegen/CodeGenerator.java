@@ -131,6 +131,7 @@ import org.openjdk.nashorn.internal.ir.WithNode;
 import org.openjdk.nashorn.internal.ir.visitor.NodeOperatorVisitor;
 import org.openjdk.nashorn.internal.ir.visitor.SimpleNodeVisitor;
 import org.openjdk.nashorn.internal.objects.Global;
+import org.openjdk.nashorn.internal.objects.NativeArray;
 import org.openjdk.nashorn.internal.parser.Lexer.RegexToken;
 import org.openjdk.nashorn.internal.parser.TokenType;
 import org.openjdk.nashorn.internal.runtime.Context;
@@ -4643,7 +4644,7 @@ final class CodeGenerator extends NodeOperatorVisitor<CodeGeneratorLexicalContex
 
     private void globalAllocateArray(final ArrayType type) {
         //make sure the native array is treated as an array type
-        method.invokestatic(GLOBAL_OBJECT, "allocate", "(" + type.getDescriptor() + ")L" + Compiler.OBJECTS_PACKAGE + "/NativeArray;");
+        method.invokestatic(GLOBAL_OBJECT, "allocate", methodDescriptor(NativeArray.class, type.getTypeClass()));
     }
 
     private void globalIsEval() {

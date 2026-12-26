@@ -3,3 +3,8 @@
 
 # Ant 下载的测试依赖
 /test/nashorn/lib/*.jar
+
+# 包重定位验证项目的本地构建目录
+/test/relocation/maven/target/
+/test/relocation/gradle/.gradle/
+/test/relocation/gradle/build/

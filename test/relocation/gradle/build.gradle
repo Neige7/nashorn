@@ -1,0 +1,16 @@
+plugins {
+    id 'java'
+    id 'com.gradleup.shadow' version '8.3.8'
+}
+
+dependencies {
+    // 直接处理当前仓库构建的引擎
+    implementation files('../../../build/nashorn/dist/nashorn.jar')
+}
+
+shadowJar {
+    archiveFileName = 'relocated.jar'
+    relocate 'org.openjdk.nashorn', 'relocated.engine'
+    mergeServiceFiles()
+    exclude 'module-info.class'
+}

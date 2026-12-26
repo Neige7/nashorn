@@ -1,0 +1,78 @@
+<project name="relocation" default="verify">
+    <property file="../../make/nashorn/project.properties"/>
+    <property name="tests" location="../nashorn/src"/>
+    <path id="libs">
+        <fileset dir="../../build/nashorn/dependencies/${asm.version}" includes="*.jar"/>
+        <fileset dir="../nashorn/lib" includes="*.jar"/>
+    </path>
+
+    <target name="prepare">
+        <taskdef name="testng" classname="org.testng.TestNGAntTask" classpathref="libs"/>
+    </target>
+
+    <macrodef name="check">
+        <attribute name="name"/>
+        <attribute name="jar"/>
+        <attribute name="pkg" default="relocated.engine"/>
+        <sequential>
+            <local name="work"/>
+            <property name="work" location="../../build/relocation/@{name}"/>
+            <available file="@{jar}" property="found.@{name}"/>
+            <fail unless="found.@{name}" message="Missing @{jar}"/>
+            <delete dir="${work}"/>
+            <mkdir dir="${work}/classes"/>
+            <!-- 仅替换测试副本中的包名，保留原断言及脚本内的类引用 -->
+            <copy todir="${work}/src" encoding="UTF-8">
+                <fileset dir="${tests}">
+                    <include name="org/openjdk/nashorn/api/javaaccess/test/*.java"/>
+                    <include name="org/openjdk/nashorn/api/scripting/test/*.java"/>
+                    <exclude name="**/ScriptEngineSecurityTest.java"/>
+                    <include name="**/JavaAdapterTest.java"/>
+                    <include name="**/TrustedScriptEngineTest.java"/>
+                    <include name="**/AddAndRemoveOnListAdapterOutsideOfJavaScriptContextTest.java"/>
+                    <include name="**/JDK_8078414_Test.java"/>
+                    <include name="**/JDK_8081015_Test*.java"/>
+                    <include name="**/JDK_8186807_Test.java"/>
+                    <include name="**/TrustedUnderscoreNameLinkerExporter.java"/>
+                    <include name="**/DynamicLinkerFactoryTest.java"/>
+                    <include name="**/runtime/test/JSTypeTest.java"/>
+                    <include name="**/runtime/test/ContextTest.java"/>
+                </fileset>
+                <filterchain><replacestring from="org.openjdk.nashorn" to="@{pkg}"/></filterchain>
+            </copy>
+            <local name="pkg.path"/>
+            <loadresource property="pkg.path">
+                <string value="@{pkg}"/>
+                <filterchain><replacestring from="." to="/"/></filterchain>
+            </loadresource>
+            <copy todir="${work}/classes/${pkg.path}/api/scripting/test/resources">
+                <fileset dir="${tests}/org/openjdk/nashorn/api/scripting/test/resources"/>
+            </copy>
+            <copy todir="${work}/classes/META-INF/services"
+                  file="${tests}/META-INF/services/jdk.dynalink.linker.GuardingDynamicLinkerExporter"/>
+            <javac srcdir="${work}/src" destdir="${work}/classes" encoding="UTF-8" debug="true" includeantruntime="false">
+                <classpath><pathelement location="@{jar}"/><path refid="libs"/></classpath>
+            </javac>
+            <testng outputdir="${work}/reports" haltonfailure="true">
+                <jvmarg value="-ea"/>
+                <classpath>
+                    <pathelement location="${work}/classes"/>
+                    <pathelement location="@{jar}"/>
+                    <path refid="libs"/>
+                </classpath>
+                <classfileset dir="${work}/classes" includes="**/*Test.class"/>
+            </testng>
+        </sequential>
+    </macrodef>
+
+    <target name="baseline" depends="prepare">
+        <check name="baseline" jar="../../build/nashorn/dist/nashorn.jar" pkg="org.openjdk.nashorn"/>
+    </target>
+    <target name="maven" depends="prepare">
+        <check name="maven" jar="maven/target/relocated.jar"/>
+    </target>
+    <target name="gradle" depends="prepare">
+        <check name="gradle" jar="gradle/build/libs/relocated.jar"/>
+    </target>
+    <target name="verify" depends="baseline,maven,gradle"/>
+</project>
