@@ -8,6 +8,8 @@
 
 [JS 实现 Java 接口与扩展类的功能、回调性能和元空间分析](results/adapters.md)
 
+[15.7.13 适配器异常契约与 Java.super 优化对比](results/super.md)
+
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
 ## 复跑
@@ -163,6 +165,39 @@ python test/performance/summary.py build/perf/compat.csv 386bda08 f7fa053c worki
 # 修复前后专项，增加独立 JVM 数量和预热时间
 run_benchmark_pcores f7fa053c working '.*(compileCached|compileUnique|sharedScript|dense256|objectLiteral|primitiveJavaMember|evalCompiled|primitiveGetter|primitiveMissing|listRemove)$' -f 2 -wi 6 -w 500ms -i 6 -r 400ms
 python test/performance/summary.py build/perf/compat-control.csv f7fa053c working
+```
+
+## 15.7.13 复跑
+
+使用 JDK 21 和 Git Bash。首次准备上游 15.7 与优化前 15.7.11 的快照，已有快照的哈希从命令中去掉。按上节定义 `run_benchmark_pcores`，其他机器可直接替换为 `python test/performance/measure.py`。以下命令以当前工作区的 15.7.13 为优化后版本。
+
+```bash
+ant -f make/nashorn/build.xml jar
+bash test/performance/prepare.sh 386bda08 07a61d03
+d=build/adapter-fix
+mkdir -p "$d/samples"
+cp='build/perf/harness/classes;build/perf/harness/dependency/*;build/nashorn/dist/nashorn.jar;build/nashorn/dependencies/9.11.1/*'
+java -cp "$cp" org.openjdk.jmh.Main -l | awk -F. '/^bench\./ {print $NF}' >"$d/cases.txt"
+for name in callSuper callCachedSuper callBoundSuper callSuperPrefix $(grep -vE '^call(Super|CachedSuper|BoundSuper|SuperPrefix)$' "$d/cases.txt"); do
+    run_benchmark_pcores 386bda08 07a61d03 --third working ".*\\.$name$" -wi 4 -w 400ms -i 5 -r 400ms
+    python test/performance/summary.py "$d/samples/$name.csv" 386bda08 07a61d03 working
+done
+awk 'FNR==1 && NR!=1 {next} {print}' "$d"/samples/*.csv >"$d/super.csv"
+python test/performance/summary.py "$d/super.csv"
+run_benchmark_pcores 386bda08 07a61d03 --third working --footprint >"$d/super-footprint.csv"
+```
+
+每项单独按 A、B、C、C、B、A 测量，再切换下一项。36 项的名称互不重复。每项先导出 CSV，下一项会覆盖 three-way 目录的 JSON 和日志。仅汇总已保存的数据可用 `python test/performance/summary.py test/performance/results/super.csv`。适配器元空间和 JFR 按[此前的命令](results/adapters.md#复跑)运行。元空间对照加入 07a61d03，JFR 分别使用 07a61d03 与 working 对应的类路径、版本号和独立输出目录。
+
+以下复测调换版本顺序并延长预热。summary.py 此时以优化后版本为 A，报告统一以优化前为基准。
+
+```bash
+mkdir -p "$d/focus"
+for name in callSam createSam createInterface rotateContexts compileCached listRemove objectLiteral; do
+    run_benchmark_pcores working 07a61d03 ".*\\.$name$" -wi 6 -w 500ms -i 6 -r 400ms
+    python test/performance/summary.py "$d/focus/$name.csv" working 07a61d03
+done
+awk 'FNR==1 && NR!=1 {next} {print}' "$d"/focus/*.csv >"$d/super-focus.csv"
 ```
 
 ## 如何解读

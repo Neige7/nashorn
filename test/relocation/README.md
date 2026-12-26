@@ -70,7 +70,7 @@ ant -k -f test/relocation/build.xml verify
 - 覆盖继承的默认方法，用 `Java.super` 调回原实现。两个实例交替使用保存的父类方法，检查接收者身份和父类内部的虚方法分派。
 - 核对回调中 Java 宿主抛出的受检异常、未声明异常的 cause 和非受检异常的身份。在同一工作线程交替调用两组 Bindings 创建的回调，并在跨引擎嵌套调用成功与失败后核对 Global。
 
-[独立诊断](AdapterDiagnostics.java) 输出原生 Java 与适配器的实际行为，便于复现尚未解决的边界问题，不纳入上面的通过数。先生成待测 JAR，在仓库根目录用 JDK 21 和 Git Bash 运行。上游快照准备方法及结果见[专项报告](../performance/results/adapters.md)。
+[独立诊断](AdapterDiagnostics.java) 输出原生 Java 与适配器的实际行为，便于对比修复前后的边界表现，不纳入上面的通过数。先生成待测 JAR，在仓库根目录用 JDK 21 和 Git Bash 运行。上游快照准备方法及结果见[专项报告](../performance/results/adapters.md)。
 
 ```bash
 javac -d build/adapters test/relocation/AdapterDiagnostics.java
@@ -80,6 +80,17 @@ for jar in build/perf/386bda08/build/nashorn/dist/nashorn.jar build/nashorn/dist
     java -ea -cp "build/adapters;$jar;build/nashorn/dependencies/9.11.1/*" AdapterDiagnostics
 done
 ```
+
+## 15.7.12 与 15.7.13 适配器回归
+
+新增六项 [JavaAdapterTest](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/JavaAdapterTest.java) 用例。上游 15.7 和优化前 15.7.11 均在前四项失败。15.7.13 原包、Maven Shade 和 Gradle Shadow 每组 399 项全部通过。
+
+- `testConstructorToString` 检查父类初始化时的回退、实例覆盖及删除、类级覆盖。
+- `testConflictingThrows` 将声明受检异常的接口与 Runnable 按两种顺序组合，分别使用实例和类级实现，核对方法声明和异常原因。
+- `testIntersectingThrows` 检查三个接口共同允许的 FileNotFoundException 原样传递，更宽泛的 IOException 被包装，Error 保持原对象。
+- `testSuperCallSiteReuse` 让不同的父类方法绑定依次通过同一个调用点，检查目标句柄不变，第二个实例仍使用自己的状态。该断言无需依赖机器速度。
+- `testSuperMethodDispatch` 通过动态名称访问父类方法，交替调用不同对象、重载方法和预先绑定参数的方法，并检查缺失方法。
+- `testBoundJavaMethodsAndArguments` 验证普通 Java 方法经过 Function.prototype.bind 后的接收者和参数。
 
 ## 复用的 28 个测试类
 
@@ -106,7 +117,7 @@ done
 | JDK_8148140_Test | 2 | AbstractJSObject 直接调用和 apply 传参 | 无参数及显式 undefined |
 | JDK_8169050_Test | 1 | Dynalink 自定义链接器将 for_each 映射到 forEach | 多链接器顺序及隔离 |
 | JDK_8182996_Test | 2 | Long 的 typeof、原值和 Bindings 回读 | 将大整数边界脚本纳入重定位验证 |
-| JavaAdapterTest | 20 | 接口适配、动态替换、方法重载、多接口、继承、父类调用、返回值和集合适配、异常、跨线程和跨引擎回调 | 默认方法与受检异常声明冲突、构造期回调 |
+| JavaAdapterTest | 26 | 接口适配、动态替换、重载、多接口、构造期回退、继承、父类调用点复用、返回值和集合适配、受检异常交集、跨线程和跨引擎回调 | 父子接口默认方法冲突、密封接口报错 |
 | TrustedScriptEngineTest | 17 | 自定义加载器、工厂选项、同名脚本、全局对象、ClassFilter、工作线程 Global 恢复 | 跨线程回调 |
 | JDK_8078414_Test | 5 | 镜像可转换和不可转换的类型 | 多层容器中的转换边界 |
 | JDK_8081015_Test | 4 | JS 数组转换到 Collection、Deque、List、Queue | Set 的显式转换契约、只读集合 |

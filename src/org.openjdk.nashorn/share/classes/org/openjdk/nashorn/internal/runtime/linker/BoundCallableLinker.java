@@ -33,17 +33,35 @@ import jdk.dynalink.CallSiteDescriptor;
 import jdk.dynalink.NamedOperation;
 import jdk.dynalink.Operation;
 import jdk.dynalink.StandardOperation;
+import jdk.dynalink.beans.BeansLinker;
 import jdk.dynalink.linker.GuardedInvocation;
 import jdk.dynalink.linker.LinkRequest;
 import jdk.dynalink.linker.LinkerServices;
 import jdk.dynalink.linker.TypeBasedGuardingDynamicLinker;
 import jdk.dynalink.linker.support.Guards;
+import jdk.dynalink.linker.support.Lookup;
 
 /**
  * Links {@link BoundCallable} objects. Passes through to linker services for linking a callable (for either
  * StandardOperation.CALL or .NEW, and modifies the returned invocation to deal with the receiver and argument binding.
  */
 final class BoundCallableLinker implements TypeBasedGuardingDynamicLinker {
+    private static final Lookup LOOKUP = new Lookup(MethodHandles.lookup());
+    private static final MethodHandle GET_BOUND_THIS = LOOKUP.findVirtual(BoundCallable.class, "getBoundThis",
+            MethodType.methodType(Object.class));
+    private static final MethodHandle IS_BOUND_METHOD = LOOKUP.findOwnStatic("isBoundMethod", boolean.class,
+            Object.class, Class.class, Object.class);
+
+    @SuppressWarnings("unused")
+    private static boolean isBoundMethod(final Object method, final Class<?> receiverClass, final Object obj) {
+        if (!(obj instanceof BoundCallable)) {
+            return false;
+        }
+        final BoundCallable bound = (BoundCallable)obj;
+        return bound.getCallable() == method && bound.getBoundArgs().length == 0 &&
+                bound.getBoundThis() != null && bound.getBoundThis().getClass() == receiverClass;
+    }
+
     @Override
     public boolean canLinkType(final Class<?> type) {
         return type == BoundCallable.class;
@@ -113,10 +131,23 @@ final class BoundCallableLinker implements TypeBasedGuardingDynamicLinker {
             return null;
         }
 
+        // Java.super(obj).method produces a fresh binding on each lookup. A
+        // callee-only guard is satisfied by checking the same dynamic method.
+        // Read the actual receiver from the binding, never capture the first one.
+        final Class<?> p0Type = type.parameterType(0);
+        if (isCall && boundArgsLen == 0 && boundThis != null && BeansLinker.isDynamicMethod(callable) &&
+                (inv.getGuard() == null || inv.getGuard().type().parameterCount() == 1)) {
+            final MethodHandle method = inv.getInvocation().bindTo(callable);
+            final MethodHandle receiver = GET_BOUND_THIS.asType(MethodType.methodType(method.type().parameterType(0), p0Type));
+            final MethodHandle target = MethodHandles.filterArguments(method, 0, receiver);
+            final MethodHandle guard = IS_BOUND_METHOD.bindTo(callable).bindTo(boundThis.getClass());
+            return inv.replaceMethods(MethodHandles.dropArguments(target, 1, type.parameterType(1)),
+                    guard.asType(MethodType.methodType(boolean.class, p0Type)));
+        }
+
         // Bind (callable[, boundThis], boundArgs) to the delegate handle
         final MethodHandle boundHandle = MethodHandles.insertArguments(inv.getInvocation(), 0,
                 Arrays.copyOf(newArgs, firstArgIndex + boundArgs.length));
-        final Class<?> p0Type = type.parameterType(0);
         final MethodHandle droppingHandle;
         if (isCall) {
             // Ignore incoming boundCallable and this

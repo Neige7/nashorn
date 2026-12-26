@@ -26,6 +26,10 @@ package org.openjdk.nashorn.internal.runtime.linker.test;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.lang.invoke.CallSite;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
@@ -53,6 +57,8 @@ import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.openjdk.nashorn.internal.runtime.Context;
+import org.openjdk.nashorn.internal.runtime.linker.Bootstrap;
+import org.openjdk.nashorn.internal.runtime.linker.NashornCallSiteDescriptor;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -244,6 +250,66 @@ public class JavaAdapterTest {
         Assert.assertEquals(first.label(), "[one:js]");
         Assert.assertEquals(second.label(), "[two:js]");
         Assert.assertEquals(first.label(), "[one:js]");
+    }
+
+    @Test
+    public static void testSuperCallSiteReuse() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Task", Task.class);
+        e.eval("var Ext = Java.extend(Task.static), impl = {name: function(){return 'js'}};" +
+                "var a = new Ext('a', impl), b = new Ext('b', impl)");
+        final Object first = e.eval("Java.super(a).label");
+        final Object again = e.eval("Java.super(a).label");
+        final Object second = e.eval("Java.super(b).label");
+        Assert.assertNotSame(first, again);
+        e.put("check", (ThrowingRunnable)() -> {
+            final CallSite site = Bootstrap.bootstrap(MethodHandles.publicLookup(), "",
+                    MethodType.methodType(Object.class, Object.class, Object.class), NashornCallSiteDescriptor.CALL);
+            final MethodHandle call = site.dynamicInvoker();
+            Assert.assertEquals(call.invoke(first, null), "a:js");
+            final MethodHandle linked = site.getTarget();
+            Assert.assertEquals(call.invoke(again, null), "a:js");
+            Assert.assertSame(site.getTarget(), linked);
+            Assert.assertEquals(call.invoke(second, null), "b:js");
+            Assert.assertSame(site.getTarget(), linked);
+        });
+        e.eval("check.run()");
+    }
+
+    @Test
+    public static void testSuperMethodDispatch() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.eval("var Ext = Java.extend(java.util.ArrayList), a = new Ext({}), b = new Ext({});" +
+                "function invoke(fn, x){return fn(x)}" +
+                "function dispatch(obj, name, x){return Java.super(obj)[name](x)}" +
+                "var add = Java.super(a).add, prepend = Function.prototype.bind.call(add, null, 0)");
+        Assert.assertEquals(e.eval("invoke(add, 'tail')"), true);
+        e.eval("invoke(prepend, 'head')");
+        Assert.assertEquals(e.eval("invoke(Java.super(b).add, 'other')"), true);
+        Assert.assertEquals(e.eval("dispatch(a, 'get', 0)"), "head");
+        Assert.assertEquals(e.eval("dispatch(b, 'get', 0)"), "other");
+        Assert.assertEquals(e.eval("dispatch(a, 'indexOf', 'tail')"), 1);
+        Assert.assertEquals(e.eval("dispatch(a, 'remove', 'tail')"), true);
+        Assert.assertEquals(e.eval("dispatch(a, 'remove', 0)"), "head");
+        Assert.assertEquals(e.eval("a.isEmpty() && b.size() === 1"), true);
+        Assert.assertEquals(e.eval("typeof Java.super(a).missing"), "undefined");
+        Assert.assertNull(Context.getGlobal());
+    }
+
+    @Test
+    public static void testBoundJavaMethodsAndArguments() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.eval("var a = new java.util.ArrayList(), b = new java.util.ArrayList();" +
+                "a.add('a'); b.add('b');" +
+                "var getA = Function.prototype.bind.call(a.get, a)," +
+                "    getB = Function.prototype.bind.call(a.get, b)," +
+                "    addFirst = Function.prototype.bind.call(b.add, b, 0);" +
+                "function invoke(fn, arg){ return fn(arg) }");
+        Assert.assertEquals(e.eval("invoke(getA, 0)"), "a");
+        Assert.assertEquals(e.eval("invoke(getB, 0)"), "b");
+        e.eval("invoke(addFirst, 'new')");
+        Assert.assertEquals(e.eval("invoke(getB, 0)"), "new");
+        Assert.assertEquals(e.eval("invoke(getA, 0)"), "a");
     }
 
     @Test
