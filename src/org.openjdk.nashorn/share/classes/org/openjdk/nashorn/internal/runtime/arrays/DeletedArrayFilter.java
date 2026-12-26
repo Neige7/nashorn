@@ -26,8 +26,8 @@
 package org.openjdk.nashorn.internal.runtime.arrays;
 
 import static org.openjdk.nashorn.internal.runtime.ScriptRuntime.UNDEFINED;
-import java.lang.reflect.Array;
 import org.openjdk.nashorn.internal.runtime.BitVector;
+import org.openjdk.nashorn.internal.runtime.JSType;
 
 /**
  * This filter handles the deletion of array elements.
@@ -63,16 +63,8 @@ final class DeletedArrayFilter extends ArrayFilter {
 
     @Override
     public Object asArrayOfType(final Class<?> componentType) {
-        final Object value = super.asArrayOfType(componentType);
-        final Object undefValue = convertUndefinedValue(componentType);
-        final int l = Array.getLength(value);
-        for (int i = 0; i < l; i++) {
-            if (deleted.isSet(i)) {
-                Array.set(value, i, undefValue);
-            }
-        }
-
-        return value;
+        // Replace holes with undefined before converting the backing store's EMPTY markers.
+        return JSType.convertArray(asObjectArray(), componentType);
     }
 
     @Override

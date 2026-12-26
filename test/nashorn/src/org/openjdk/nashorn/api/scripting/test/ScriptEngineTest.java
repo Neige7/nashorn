@@ -37,7 +37,13 @@ import java.io.StringWriter;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -250,6 +256,59 @@ public class ScriptEngineTest {
         final ScriptContext ctxt = new SimpleScriptContext();
         ctxt.setAttribute("foo", "hello", ScriptContext.ENGINE_SCOPE);
         assertEquals(compiledScript.eval(ctxt), "hello");
+    }
+
+    @Test
+    public void mapListAndReadOnlyViews() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final List<String> items = new ArrayList<>(List.of("one", "two"));
+        final Map<String, Object> data = new LinkedHashMap<>();
+        data.put("items", items);
+        data.put("size", "key");
+        data.put("empty", null);
+        engine.put("data", data);
+        engine.put("view", Collections.unmodifiableList(items));
+        assertEquals(engine.eval("data.get('size')"), "key");
+        assertEquals(engine.eval("data.size()"), data.size());
+        assertEquals(engine.eval("data.containsKey('empty') && data.get('empty') === null && !data.containsKey('missing')"), true);
+        engine.eval("data.items[0] = 'changed'; data.items.add('three'); data.put('last', data.items[2])");
+        assertEquals(items, List.of("changed", "two", "three"));
+        assertEquals(data.get("last"), "three");
+        items.set(1, "java");
+        assertEquals(engine.eval("view[1]"), "java");
+        try {
+            engine.eval("view.add('forbidden')");
+            fail("Expected an unmodifiable list");
+        } catch (final UnsupportedOperationException expected) {
+            assertEquals(items, List.of("changed", "java", "three"));
+        }
+    }
+
+    @Test
+    public void setAndArrayCopy() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final Set<String> set = new LinkedHashSet<>();
+        set.add("first");
+        engine.put("set", set);
+        assertEquals(engine.eval("set.add('first')"), false);
+        assertEquals(engine.eval("set.add('second')"), true);
+        assertEquals(engine.eval("var copy = Java.from(set); copy.join()"), "first,second");
+        engine.eval("copy[0] = 'local'; set.remove('second')");
+        assertEquals(set, Set.of("first"));
+        assertEquals(engine.eval("copy.join()"), "local,second");
+        assertEquals(engine.eval("try { Java.to(copy, 'java.util.Set'); false } catch (err) { err instanceof TypeError }"), true);
+    }
+
+    @Test
+    public void listViewAndShallowCopy() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        engine.eval("var values = [{id: 1}, 2]; var view = Java.to(values, 'java.util.List'); var copy = Java.from(view)");
+        engine.eval("view.set(1, 3); values.push(4); copy[0].id = 5");
+        assertEquals(engine.eval("values[1]"), 3);
+        assertEquals(engine.eval("view.size()"), 3);
+        assertEquals(engine.eval("copy.length"), 2);
+        assertEquals(engine.eval("copy[1]"), 2);
+        assertEquals(engine.eval("values[0].id"), 5);
     }
 
     @Test

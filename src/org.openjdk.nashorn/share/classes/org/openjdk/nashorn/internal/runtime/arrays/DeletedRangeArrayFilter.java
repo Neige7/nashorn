@@ -25,7 +25,7 @@
 
 package org.openjdk.nashorn.internal.runtime.arrays;
 
-import java.lang.reflect.Array;
+import org.openjdk.nashorn.internal.runtime.JSType;
 import org.openjdk.nashorn.internal.runtime.ScriptRuntime;
 
 /**
@@ -78,17 +78,7 @@ final class DeletedRangeArrayFilter extends ArrayFilter {
 
     @Override
     public Object asArrayOfType(final Class<?> componentType) {
-        final Object value = super.asArrayOfType(componentType);
-        final Object undefValue = convertUndefinedValue(componentType);
-
-        if (lo < Integer.MAX_VALUE) {
-            final int end = (int)Math.min(hi + 1, Integer.MAX_VALUE);
-            for (int i = (int)lo; i < end; i++) {
-                Array.set(value, i, undefValue);
-            }
-        }
-
-        return value;
+        return JSType.convertArray(asObjectArray(), componentType);
     }
 
     @Override

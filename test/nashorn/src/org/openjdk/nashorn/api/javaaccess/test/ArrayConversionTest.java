@@ -29,7 +29,9 @@ import static org.testng.AssertJUnit.assertArrayEquals;
 import static org.testng.AssertJUnit.assertEquals;
 import static org.testng.AssertJUnit.assertFalse;
 import static org.testng.AssertJUnit.assertNull;
+import static org.testng.AssertJUnit.assertSame;
 import static org.testng.AssertJUnit.assertTrue;
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import javax.script.ScriptContext;
@@ -79,6 +81,59 @@ public class ArrayConversionTest {
         runTest("assertSingleEmptyIntIntArray", "[[]]");
         runTest("assertSingleNullIntIntArray", "[null]");
         runTest("assertLargeIntIntArray", "[[false], [1], [2, 3], [4, 5, 6], ['7', {valueOf: function() { return 8 }}]]");
+    }
+
+    @Test
+    public void sparseNumericArrays() throws ScriptException {
+        final int[][] rows = (int[][])e.eval("Java.to([[1,, '3'], null, [], [true, undefined, -2.9]], 'int[][]')");
+        assertEquals(4, rows.length);
+        assertArrayEquals(new int[] { 1, 0, 3 }, rows[0]);
+        assertNull(rows[1]);
+        assertArrayEquals(new int[0], rows[2]);
+        assertArrayEquals(new int[] { 1, 0, -2 }, rows[3]);
+        final double[] values = (double[])e.eval("Java.to([1,, undefined, null, -0.0, Infinity], 'double[]')");
+        assertEquals(6, values.length);
+        assertEquals(1.0, values[0], 0.0);
+        assertTrue(Double.isNaN(values[1]));
+        assertTrue(Double.isNaN(values[2]));
+        assertEquals(0.0, values[3], 0.0);
+        assertEquals(Double.doubleToRawLongBits(-0.0), Double.doubleToRawLongBits(values[4]));
+        assertEquals(Double.POSITIVE_INFINITY, values[5], 0.0);
+    }
+
+    @Test
+    public void nonContiguousDeletions() throws ScriptException {
+        final String deleted = "(function() { var a = ['1', 2, '3', 4]; delete a[0]; delete a[2]; return a })()";
+        assertArrayEquals(new int[] { 0, 2, 0, 4 }, (int[])e.eval("Java.to(" + deleted + ", 'int[]')"));
+        assertArrayEquals(new Integer[] { null, 2, null, 4 }, (Integer[])e.eval(
+                "Java.to(" + deleted + ", 'java.lang.Integer[]')"));
+    }
+
+    @Test
+    public void decimalArrayRoundTrip() throws ScriptException {
+        final BigDecimal decimal = new BigDecimal("9007199254740993.125");
+        final BigDecimal[] source = { decimal, null, decimal };
+        e.put("decimals", source);
+        try {
+            final BigDecimal[] copy = (BigDecimal[])e.eval("Java.to(Java.from(decimals), 'java.math.BigDecimal[]')");
+            assertArrayEquals(source, copy);
+            assertSame(decimal, copy[0]);
+            assertSame(copy[0], copy[2]);
+            copy[0] = null;
+            assertSame(decimal, source[0]);
+        } finally {
+            e.getBindings(ScriptContext.ENGINE_SCOPE).remove("decimals");
+        }
+    }
+
+    @Test
+    public void invalidNestedElementAndRetry() throws ScriptException {
+        assertEquals(true, e.eval("(function() {" +
+                "var rows = [[1], [{valueOf: function() { throw new Error('bad element') }}]];" +
+                "function convert() { return Java.to(rows, 'int[][]') }" +
+                "try { convert(); return false } catch (err) { if (!(err instanceof TypeError)) throw err }" +
+                "rows[1][0] = '42'; return convert()[1][0] === 42" +
+                "})()"));
     }
 
     @Test

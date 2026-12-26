@@ -461,6 +461,63 @@ public class MethodAccessTest {
         assertEquals("int", e.eval("o.overloadedMethodDoubleVSint(1000);"));
     }
 
+    public interface Mapper<T> {
+        T map(T input);
+        T getValue();
+    }
+
+    public static class StringMapper implements Mapper<String> {
+        @Override
+        public String map(final String input) {
+            return "string:" + input;
+        }
+
+        public String map(final int input) {
+            return "int:" + input;
+        }
+
+        @Override
+        public String getValue() {
+            return "base";
+        }
+    }
+
+    @Test
+    public void genericBridgeOverloadSelection() throws Exception {
+        assertTrue(StringMapper.class.getDeclaredMethod("map", Object.class).isBridge());
+        assertTrue(Arrays.stream(StringMapper.class.getDeclaredMethods())
+                .anyMatch(m -> m.isBridge() && m.getName().equals("getValue") && m.getReturnType() == Object.class));
+        final StringMapper mapper = new StringMapper();
+        final Mapper<String> erased = mapper;
+        e.put("mapper", mapper);
+        try {
+            assertEquals(erased.getValue(), e.eval("mapper.value"));
+            assertEquals(erased.getValue(), e.eval("mapper.getValue()"));
+            assertEquals(erased.map("42"), e.eval("mapper['map(java.lang.String)']('42')"));
+            assertEquals(mapper.map(42), e.eval("mapper['map(int)'](42)"));
+            assertEquals("string:42,int:42,string:x", e.eval(
+                    "(function() { function f(x) { return mapper.map(x) } return [f('42'),f(42),f('x')].join() })()"));
+        } finally {
+            e.getBindings(ScriptContext.ENGINE_SCOPE).remove("mapper");
+        }
+    }
+
+    @Test
+    public void genericBridgeAdapterDispatch() throws ScriptException {
+        final StringMapper adapter = (StringMapper)e.eval("(function() {" +
+                "var Base = Java.type('" + StringMapper.class.getName() + "');" +
+                "return new (Java.extend(Base))({" +
+                "map: function(x) { return 'js:' + x }," +
+                "getValue: function() { return 'override' }" +
+                "}) })()");
+        final Mapper<String> erased = adapter;
+        assertEquals("js:arg", adapter.map("arg"));
+        assertEquals("js:arg", erased.map("arg"));
+        assertEquals("js:7", adapter.map(7));
+        assertEquals("override", adapter.getValue());
+        assertEquals("override", erased.getValue());
+    }
+
     @Test
     public void accessJavaMethodIntFromJSFromJavaFromJS() throws ScriptException {
         e.eval("function secondLevelMethodInt(a) {"

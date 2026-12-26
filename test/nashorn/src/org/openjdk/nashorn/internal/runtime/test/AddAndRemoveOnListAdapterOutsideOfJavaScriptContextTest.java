@@ -26,10 +26,15 @@
 package org.openjdk.nashorn.internal.runtime.test;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNull;
+import static org.testng.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.ListIterator;
+import java.util.NoSuchElementException;
 import javax.script.ScriptEngine;
 import javax.script.ScriptException;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
@@ -98,5 +103,47 @@ public class AddAndRemoveOnListAdapterOutsideOfJavaScriptContextTest {
         assertEquals(l, Arrays.asList(1, 2, 3, 4));
         l.remove(2);
         assertEquals(l, Arrays.asList(1, 2, 4));
+    }
+
+    @Test(expectedExceptions = IndexOutOfBoundsException.class)
+    public void removeFromEmptyList() throws ScriptException {
+        final List<Object> list = getListAdapter();
+        list.clear();
+        assertTrue(list.isEmpty());
+        list.remove(0);
+    }
+
+    @Test(expectedExceptions = NoSuchElementException.class)
+    public void emptyDeque() throws ScriptException {
+        final Deque<Object> deque = getListAdapter();
+        deque.clear();
+        assertNull(deque.pollFirst());
+        assertNull(deque.peekLast());
+        deque.removeLast();
+    }
+
+    @Test
+    public void iteratorAndSubListMutations() throws ScriptException {
+        final List<Object> list = getListAdapter();
+        final ListIterator<Object> it = list.listIterator(1);
+        assertEquals(it.next(), 2);
+        it.set(20);
+        it.add(21);
+        assertEquals(it.next(), 3);
+        it.remove();
+        assertEquals(list, Arrays.asList(1, 20, 21, 4));
+        list.subList(1, 3).clear();
+        assertEquals(list, Arrays.asList(1, 4));
+    }
+
+    @Test
+    public void removeDuplicateOccurrences() throws ScriptException {
+        final Deque<Object> deque = getListAdapter();
+        deque.addLast(2);
+        assertTrue(deque.removeLastOccurrence(2));
+        assertEquals(deque.getLast(), 4);
+        assertTrue(deque.removeFirstOccurrence(2));
+        assertFalse(deque.removeLastOccurrence(2));
+        assertEquals(deque.toArray(), new Object[] { 1, 3, 4 });
     }
 }

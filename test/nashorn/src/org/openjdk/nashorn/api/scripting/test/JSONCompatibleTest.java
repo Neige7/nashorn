@@ -44,6 +44,20 @@ import org.testng.annotations.Test;
  */
 public class JSONCompatibleTest {
 
+    @Test
+    public void sharedAndCyclicReferences() throws ScriptException {
+        final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine();
+        final Map<String, Object> root = asMap(engine.eval(
+                "var shared = {id: 1}; var root = {left: shared, right: [shared]};" +
+                "root.self = root; Java.asJSONCompatible(root)"));
+        asMap(root.get("left")).put("id", 2);
+        assertEquals(asMap(asList(root.get("right")).get(0)).get("id"), 2);
+        asMap(root.get("self")).put("tag", "updated");
+        assertEquals(engine.eval("root.tag"), "updated");
+        engine.eval("shared.id = 3");
+        assertEquals(asMap(root.get("left")).get("id"), 3);
+    }
+
     /**
      * Wrap a top-level array as a list.
      */

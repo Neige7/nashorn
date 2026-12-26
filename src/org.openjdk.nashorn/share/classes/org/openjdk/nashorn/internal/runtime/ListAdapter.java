@@ -255,22 +255,19 @@ public class ListAdapter extends AbstractList<Object> implements RandomAccess, D
 
     @Override
     public final Object remove(final int index) {
-        if(index < 0) {
+        final int size = size();
+        if (index < 0 || index >= size) {
             throw invalidIndex(index);
-        } else if (index == 0) {
-            return invokeShift();
-        } else {
-            final int maxIndex = size() - 1;
-            if(index < maxIndex) {
-                final Object prevValue = get(index);
-                invokeSpliceRemove(index, 1);
-                return prevValue;
-            } else if(index == maxIndex) {
-                return invokePop();
-            } else {
-                throw invalidIndex(index);
-            }
         }
+        if (index == 0) {
+            return invokeShift();
+        }
+        if (index == size - 1) {
+            return invokePop();
+        }
+        final Object prevValue = getAt(index);
+        invokeSpliceRemove(index, 1);
+        return prevValue;
     }
 
     private Object invokeShift() {
