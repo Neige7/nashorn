@@ -208,7 +208,42 @@ public class MultipleEngineTest {
         // The same script, engine, saved method and another plugin all remain live.
         assertEquals(engine.eval("typeof held"), "function");
         assertEquals(compiled.eval(), "live!live!ok");
+        final CompiledScript register = engine.compile(
+                "var retiringStatic = retiringType.static;" +
+                "Java.registerExtension(retiringStatic, 'info', function(){return 'old'});" +
+                "Java.registerExtension(P, 'info', function(){return 'live'});" +
+                "var S = Java.type('java.lang.String');" +
+                "Java.registerExtension(S, 'tagged', function(){return 'ok'});" +
+                "(function(captured) {" +
+                "  Java.registerExtension(S, 'tagged', function(value){return captured === value ? 'same' : 'bad'});" +
+                "  Java.registerExtension(S, 'replaced', function(){return captured});" +
+                "})(plugin)");
+        final CompiledScript invoke = engine.compile("var savedInfo = plugin.info, savedTag = 'x'.tagged;" +
+                "plugin.info() + plugin[which]() + 'x'.tagged() + 'x'.replaced()");
+        awaitUnload(queue, runScriptExtensions(queue, engine, register, invoke), "unregistered script overloads");
+        assertEquals(engine.eval("typeof savedInfo + '/' + typeof savedTag"), "function/function");
+        assertEquals(invoke.eval(), "liveliveoknew");
         assertEquals(live.eval("callback.loaded()"), true);
+    }
+
+    private static WeakReference<ClassLoader> runScriptExtensions(final ReferenceQueue<ClassLoader> queue,
+            final NashornScriptEngine engine, final CompiledScript register, final CompiledScript invoke) throws Exception {
+        final PluginLoader retiring = new PluginLoader();
+        final Class<?> type = retiring.loadClass(Person.class.getName());
+        engine.put("retiringType", type);
+        engine.put("plugin", type.getConstructor(int.class).newInstance(6));
+        engine.put("which", "info");
+        register.eval();
+        assertEquals(engine.eval("'x'.tagged(plugin)"), "same");
+        assertEquals(engine.eval("'x'.replaced() === plugin"), true);
+        engine.eval("Java.registerExtension(S, 'replaced', function(){return 'new'})");
+        assertEquals(invoke.eval(), "oldoldoknew");
+        assertEquals(engine.eval("Java.unregisterExtension(S, 'tagged', 1) && " +
+                "Java.unregisterExtension(retiringType, 'info')"), true);
+        engine.put("retiringType", null);
+        engine.put("retiringStatic", null);
+        engine.put("plugin", engine.get("person"));
+        return new WeakReference<>(retiring, queue);
     }
 
     private static WeakReference<ClassLoader> runExtensions(final ReferenceQueue<ClassLoader> queue,

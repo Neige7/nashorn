@@ -39,8 +39,10 @@ import jdk.dynalink.linker.LinkerServices;
 import jdk.dynalink.linker.support.Lookup;
 import org.openjdk.nashorn.api.scripting.AbstractJSObject;
 import org.openjdk.nashorn.api.scripting.JSObject;
+import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.openjdk.nashorn.internal.runtime.ConsString;
 import org.openjdk.nashorn.internal.runtime.Context;
+import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 
 /** Receiver types and callbacks are owned by one engine, never by a VM-wide class cache. */
 public final class JavaExtensions {
@@ -58,10 +60,7 @@ public final class JavaExtensions {
         if (type.isPrimitive() || name.isEmpty()) {
             throw new IllegalArgumentException("Expected a reference type and a nonempty method name");
         }
-        final Map<Class<?>, Method> overloads = methods.computeIfAbsent(name, n -> new LinkedHashMap<>());
-        final Method previous = overloads.remove(type);
-        final Method method = previous != null ? previous : new Method(owner, name);
-        overloads.put(type, method);
+        final Method method = methodForRegistration(type, name);
         method.target = (receiver, args) -> {
             if (!type.isInstance(receiver)) {
                 throw typeError("not.a.function", name);
@@ -69,6 +68,42 @@ public final class JavaExtensions {
             return callback.apply(type.cast(receiver), args);
         };
         invalidate();
+    }
+
+    /** Register a script function with its defining global and declared parameter count. */
+    public synchronized void registerScript(final Class<?> type, final String name, final ScriptFunction function) {
+        final Method method = methodForRegistration(type, name);
+        final ScriptOverloads next = new ScriptOverloads(type, name, method.target);
+        next.functions.put(ScriptFunction.G$length(function), (ScriptObjectMirror)ScriptObjectMirror.wrap(function, Context.getGlobal()));
+        method.target = next;
+        invalidate();
+    }
+
+    private Method methodForRegistration(final Class<?> type, final String name) {
+        final Map<Class<?>, Method> overloads = methods.computeIfAbsent(name, n -> new LinkedHashMap<>());
+        final Method previous = overloads.remove(type);
+        final Method method = previous != null ? previous : new Method(owner, name);
+        overloads.put(type, method);
+        return method;
+    }
+
+    /** Remove just one script overload, revoking the method when the last overload is gone. */
+    public synchronized boolean unregisterScript(final Class<?> type, final String name, final int arity) {
+        final Map<Class<?>, Method> overloads = methods.get(name);
+        final Method method = overloads == null ? null : overloads.get(type);
+        if (method == null || !(method.target instanceof ScriptOverloads)) {
+            return false;
+        }
+        final ScriptOverloads next = new ScriptOverloads(type, name, method.target);
+        if (next.functions.remove(arity) == null) {
+            return false;
+        }
+        if (next.functions.isEmpty()) {
+            return unregister(type, name);
+        }
+        // The receiver type and method identity are unchanged. Saved references see the new snapshot too.
+        method.target = next;
+        return true;
     }
 
     /** @see org.openjdk.nashorn.api.scripting.NashornScriptEngine#unregisterExtension */
@@ -188,6 +223,32 @@ public final class JavaExtensions {
             }
         }
         return false;
+    }
+
+    // Publish a private copy on changes. Calls neither lock the registry nor retain removed closures.
+    private static final class ScriptOverloads implements BiFunction<Object, Object[], Object> {
+        private final Class<?> type;
+        private final String name;
+        private final Map<Integer, ScriptObjectMirror> functions;
+
+        ScriptOverloads(final Class<?> type, final String name, final BiFunction<Object, Object[], ?> previous) {
+            this.type = type;
+            this.name = name;
+            functions = previous instanceof ScriptOverloads ?
+                    new HashMap<>(((ScriptOverloads)previous).functions) : new HashMap<>();
+        }
+
+        @Override
+        public Object apply(final Object receiver, final Object[] args) {
+            if (!type.isInstance(receiver)) {
+                throw typeError("not.a.function", name);
+            }
+            final ScriptObjectMirror function = functions.get(args.length);
+            if (function == null) {
+                throw typeError("extension.no.overload", name, Integer.toString(args.length));
+            }
+            return function.call(receiver, args);
+        }
     }
 
     // No enclosing registry, receiver, or Class reference survives unregister.

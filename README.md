@@ -132,6 +132,56 @@ try {
   bindings before unloading it. Unregistering also revokes saved references to the
   method. An invocation that has already obtained its callback can finish.
 
+### Registering extensions from JavaScript
+
+Starting with 15.10.0, pass a type from `Java.type` or a Java `Class` directly
+to `Java.registerExtension`. A regular function receives the calling object as
+`this` and the arguments as positional parameters. The following works in ES5.
+
+```js
+var Text = Java.type("java.lang.String");
+Java.registerExtension(Text, "boom", function () {
+    return new Array(11).join(this);
+});
+Java.registerExtension(Text, "boom", function (count) {
+    return new Array(count + 1).join(this);
+});
+Java.registerExtension(Text, "boom", function (prefix, suffix) {
+    return prefix + this + suffix;
+});
+
+"1".boom();                // "1111111111"
+"ab".boom(2);              // "abab"
+var method = "boom";
+"x"[method]("[", "]");     // "[x]"
+Java.unregisterExtension(Text, "boom", 1); // true, removes only the one-argument overload
+// "x".boom(2) now throws TypeError
+Java.unregisterExtension(Text, "boom");    // true, removes the remaining overloads
+
+var List = Java.type("java.util.List");
+Java.registerExtension(List, "firstOr", function (fallback) {
+    return this.isEmpty() ? fallback : this.get(0);
+});
+var list = new java.util.ArrayList();
+list.firstOr("empty");      // "empty"
+Java.unregisterExtension(List, "firstOr");
+```
+
+* Receiver dispatch follows the rules above. Only the overloads of the winning
+  type are considered. The number of arguments must match the function's declared
+  arity, even for a single overload. Explicit `undefined` and `null` count as one
+  argument each. A mismatch throws `TypeError`. Register an explicit zero-argument
+  function for a default behavior. Use an ordinary function for dynamic `this`.
+* Registering the same type, name and arity replaces just that implementation.
+  Unregistration returns false if nothing matched. Removing the last overload
+  revokes the method, including saved references to it.
+* The Java and JS APIs share the same engine registry. For the same type and
+  name, registering a Java array callback replaces the JS overload group and
+  vice versa. The Java callback still accepts any argument count. Either API
+  can remove the entire registration with two arguments.
+* A JS function keeps its defining global and closures alive even when called
+  from another set of bindings. Unregister it before unloading its plugin.
+
 Contributing
 ============
 

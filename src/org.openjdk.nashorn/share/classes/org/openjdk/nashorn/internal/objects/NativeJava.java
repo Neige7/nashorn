@@ -343,6 +343,60 @@ public final class NativeJava {
     }
 
     /**
+     * Register a script extension for the function's declared arity.
+     * @param self not used
+     * @param type a Java type or Class
+     * @param name extension name
+     * @param function script function called with the receiver as this
+     * @return undefined
+     */
+    @Function(attributes = Attribute.NOT_ENUMERABLE, where = Where.CONSTRUCTOR)
+    public static Object registerExtension(final Object self, final Object type, final Object name, final Object function) {
+        if (!(function instanceof ScriptFunction)) {
+            throw typeError("not.a.function", ScriptRuntime.safeToString(function));
+        }
+        Context.getContext().getExtensions().registerScript(extensionType(type), extensionName(name), (ScriptFunction)function);
+        return UNDEFINED;
+    }
+
+    /**
+     * Remove all overloads of an extension or just the specified arity.
+     * @param self not used
+     * @param args Java type, name and optional arity
+     * @return whether an extension was removed
+     */
+    @Function(arity = 2, attributes = Attribute.NOT_ENUMERABLE, where = Where.CONSTRUCTOR)
+    public static boolean unregisterExtension(final Object self, final Object... args) {
+        if (args.length == 2) {
+            return Context.getContext().getExtensions().unregister(extensionType(args[0]), extensionName(args[1]));
+        }
+        if (args.length != 3 || !(args[2] instanceof Number)) {
+            throw typeError("extension.invalid.arity");
+        }
+        final double arity = ((Number)args[2]).doubleValue();
+        if (arity < 0 || arity != (int)arity) {
+            throw typeError("extension.invalid.arity");
+        }
+        return Context.getContext().getExtensions().unregisterScript(extensionType(args[0]), extensionName(args[1]), (int)arity);
+    }
+
+    private static Class<?> extensionType(final Object type) {
+        final Class<?> cls = type instanceof StaticClass ? ((StaticClass)type).getRepresentedClass() :
+                type instanceof Class<?> ? (Class<?>)type : null;
+        if (cls == null || cls.isPrimitive()) {
+            throw typeError("extension.invalid.type");
+        }
+        return cls;
+    }
+
+    private static String extensionName(final Object name) {
+        if (!JSType.isString(name) || name.toString().isEmpty()) {
+            throw typeError("extension.invalid.name");
+        }
+        return name.toString();
+    }
+
+    /**
      * Given a script object and a Java type, converts the script object into the desired Java type. Currently it
      * performs shallow creation of Java arrays, as well as wrapping of objects in Lists, Dequeues, Queues,
      * and Collections. If conversion is not possible or fails for some reason, TypeError is thrown.

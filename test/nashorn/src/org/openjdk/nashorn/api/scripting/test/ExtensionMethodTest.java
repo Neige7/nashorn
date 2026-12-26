@@ -60,6 +60,155 @@ public class ExtensionMethodTest {
     }
 
     @Test
+    public void scriptExtensionArity() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.eval("var S = Java.type('java.lang.String'), key = 'boom'");
+        final CompiledScript empty = e.compile("'1'.boom()");
+        final CompiledScript one = e.compile("'1'[key](3)");
+        final CompiledScript two = e.compile("'1'.boom('a', 'b')");
+        final CompiledScript probe = e.compile("typeof '1'[key]");
+        assertEquals(probe.eval(), "undefined");
+        missing(empty);
+        missing(one);
+        e.eval("Java.registerExtension(S, key, function(n) { return new Array(n + 1).join(this); })");
+        assertEquals(one.eval(), "111");
+        missing(empty);
+        missing(two);
+        e.eval("var saved = '1'.boom;" +
+                "Java.registerExtension(S, key, function() { return new Array(11).join(this); });" +
+                "Java.registerExtension(S.class, key, function(a, b) { return a + this + b; })");
+        assertEquals(empty.eval(), "1111111111");
+        assertEquals(two.eval(), "a1b");
+        assertEquals(e.eval("Function.prototype.call.call(saved, 'x', 'a', 'b')"), "axb");
+        e.eval("Java.registerExtension(S, key, function(a) { 'use strict'; return this === '1' ? String(a) : 'bad'; })");
+        assertEquals(one.eval(), "3");
+        assertEquals(e.eval("'1'.boom(undefined)"), "undefined");
+        assertEquals(e.eval("'1'.boom(null)"), "null");
+        assertEquals(e.eval("Java.unregisterExtension(S, key, 1)"), true);
+        assertEquals(e.eval("Java.unregisterExtension(S, key, 1)"), false);
+        missing(one);
+        missing(e.compile("Function.prototype.call.call(saved, '1', 3)"));
+        assertEquals(empty.eval(), "1111111111");
+        assertEquals(two.eval(), "a1b");
+        assertEquals(e.eval("Java.unregisterExtension(S, key, 0)"), true);
+        assertEquals(e.eval("Java.unregisterExtension(S, key, 2)"), true);
+        assertEquals(probe.eval(), "undefined");
+        missing(two);
+        e.eval("Java.registerExtension(S, key, function(){return 'new'})");
+        assertEquals(empty.eval(), "new");
+        missing(e.compile("Function.prototype.call.call(saved, '1')"));
+        assertEquals(e.eval("Java.unregisterExtension(S, key)"), true);
+        assertEquals(e.eval("Java.unregisterExtension(S, key)"), false);
+        missing(empty);
+    }
+
+    @Test
+    public void scriptExtensionArguments() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.eval("var L = Java.type('java.util.List'), list = new java.util.LinkedList();" +
+                "Java.registerExtension(L, 'pick', function(a, b, c) {" +
+                "  if (this !== list || arguments.length !== 3 || arguments[2] !== c) throw Error('arguments');" +
+                "  this.add(a); return b(c);" +
+                "});");
+        assertEquals(e.eval("var obj = {}, key = 'pick'; list[key]('first', function(x){return x}, obj) === obj"), true);
+        assertEquals(e.eval("list.get(0)"), "first");
+        missing(e.compile("list.pick([1,2,3])"));
+        e.eval("Java.registerExtension(L, 'pick', function(x){return x});" +
+                "Java.registerExtension(L, 'size', function(){return 42})");
+        assertEquals(e.eval("var arr = [1,2,3]; list.pick(arr) === arr"), true);
+        assertEquals(e.eval("list.size()"), 1);
+        assertEquals(e.eval("new java.util.ArrayList().pick('other')"), "other");
+        assertEquals(e.eval("Java.unregisterExtension(L,'pick')"), true);
+        assertEquals(e.eval("typeof list.pick"), "undefined");
+        e.eval("Java.registerExtension(Java.type('int[]'), 'sum', function(x,y,z,u,v,w,q,r) {" +
+                "  return this[0]+x+y+z+u+v+w+q+r; })");
+        assertEquals(e.eval("Java.to([1], 'int[]').sum(1,1,1,1,1,1,1,1) === 9"), true);
+    }
+
+    @Test
+    public void scriptExtensionIsolation() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        final NashornScriptEngine other = engine();
+        final Bindings home = e.createBindings();
+        final CompiledScript call = e.compile("'x'.label(1) + '/' + marker");
+        e.eval("var marker = 'caller'");
+        e.eval("var marker = 'home'; Java.registerExtension(Java.type('java.lang.String'), 'label'," +
+                "function(n){ if (n < 0) throw Error(marker); return marker + this + n })", home);
+        assertEquals(call.eval(), "homex1/caller");
+        assertEquals(call.eval(home), "homex1/home");
+        assertEquals(e.eval("try { 'x'.label(-1) } catch (ex) { ex.message + '/' + marker }"), "home/caller");
+        assertEquals(e.eval("var x = {}; Java.registerExtension(Java.type('java.lang.String'), 'pass'," +
+                "function(a){ return a }); 'x'.pass(x) === x"), true);
+        assertEquals(other.eval("typeof 'x'.label"), "undefined");
+        other.put("foreign", e.eval("'x'.label"));
+        missing(other.compile("Function.prototype.call.call(foreign, 'x', 1)"));
+        other.eval("Java.registerExtension(Java.type('java.lang.String'), 'label', function(n){return 'other'})");
+        e.eval("Java.unregisterExtension(Java.type('java.lang.String'), 'label')");
+        missing(call);
+        assertEquals(other.eval("'x'.label(1)"), "other");
+    }
+
+    @Test
+    public void scriptExtensionValidation() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.eval("var S = Java.type('java.lang.String'), f = function(a,b){return a+b};" +
+                "Java.registerExtension(S, 'sample', f)");
+        for (final String args : new String[] {"'java.lang.String','sample',f", "null,'sample',f",
+                "Java.type('int'),'sample',f", "S,'',f", "S,1,f", "S,'sample',{}", "S,'sample'"}) {
+            missing(e.compile("Java.registerExtension(" + args + ")"));
+        }
+        for (final String arity : new String[] {"-1", "1.5", "'2'", "NaN", "Infinity", "null", "undefined", "2,3"}) {
+            missing(e.compile("Java.unregisterExtension(S, 'sample', " + arity + ")"));
+        }
+        assertEquals(e.eval("'x'.sample('a','b')"), "ab");
+        assertEquals(e.eval("try { 'x'.sample(1) } catch (ex) { ex instanceof TypeError && " +
+                "ex.message.indexOf('sample') >= 0 && ex.message.indexOf('1') >= 0 }"), true);
+    }
+
+    @Test
+    public void scriptExtensionWorker() throws Exception {
+        final NashornScriptEngine e = engine();
+        final Bindings workerBindings = e.createBindings();
+        e.eval("var S = Java.type('java.lang.String'); Java.registerExtension(S, 'mark', function(){return this + '!'})");
+        final CompiledScript script = e.compile("var k = 'mark'; 'v'.mark() + 'v'[k](1)");
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            for (int i = 0; i < 10; i++) {
+                e.eval("Java.registerExtension(S, 'mark', function(n){return this + n + " + i + "})");
+                assertEquals(worker.submit(() -> script.eval(workerBindings)).get(5, TimeUnit.SECONDS), "v!v1" + i);
+            }
+            e.eval("Java.unregisterExtension(S, 'mark', 1)");
+            assertEquals(worker.submit(() -> e.eval("'v'.mark()", workerBindings)).get(5, TimeUnit.SECONDS), "v!");
+            missing(script);
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    public void scriptExtensionJavaInterop() throws ScriptException {
+        final NashornScriptEngine e = engine();
+        e.put("host", new Host());
+        final CompiledScript call = e.compile("host.describe()");
+        e.registerExtension(Child.class, "describe", (self, args) -> "java" + args.length);
+        assertEquals(call.eval(), "java0");
+        e.eval("var H = Java.type('" + Host.class.getName() + "');" +
+                "Java.registerExtension(H, 'describe', function(){return this.field});" +
+                "Java.registerExtension(H, 'describe', function(x){return this.field + x})");
+        assertEquals(call.eval(), "value");
+        assertEquals(e.eval("host.describe('!')"), "value!");
+        missing(e.compile("host.describe(1,2)"));
+        e.registerExtension(Host.class, "describe", (self, args) -> "array" + args.length);
+        assertEquals(call.eval(), "array0");
+        assertEquals(e.eval("host.describe(1,2)"), "array2");
+        assertEquals(e.eval("Java.unregisterExtension(H, 'describe', 0)"), false);
+        e.eval("Java.registerExtension(H, 'describe', function(a){return a})");
+        missing(call);
+        assertTrue(e.unregisterExtension(Host.class, "describe"));
+        assertEquals(call.eval(), "java0");
+    }
+
+    @Test
     public void extensionLifecycle() throws ScriptException {
         final NashornScriptEngine e = engine();
         final CompiledScript script = e.compile("'1'.boom()");
@@ -84,7 +233,7 @@ public class ExtensionMethodTest {
     private static void missing(final CompiledScript script) {
         try {
             script.eval();
-            fail("Expected a missing or revoked method");
+            fail("Expected TypeError");
         } catch (final ScriptException expected) {
             assertTrue(expected.getMessage().contains("TypeError"), expected.getMessage());
         }

@@ -18,6 +18,8 @@
 
 [关键字别名、Java 扩展方法和跨 JDK 回归对照](results/extensions.md)
 
+[脚本内注册、按参数个数重载及跨 JDK 回归对照](results/script-extensions.md)
+
 基准工具仍用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表，不依赖当前模块图。与历史结果对照时请用相同版本的基准重新测量两方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar-java8` 后，切换至 JDK 8，可用下面的命令比较默认模式与固定类路径模式。快照构建也可在快照目录执行 `jar-java8` 后给提交哈希追加 `-java8`。
@@ -70,6 +72,20 @@ python test/performance/summary.py build/perf/extensions.csv working working
 - `keywordCompilePlain` 编译原始语法，`keywordCompileConfigured` 在启用别名的引擎中编译同样的原始语法，`keywordCompileAliased` 编译对应的中文别名。每次追加不同常量来绕过已编译脚本缓存。两个 `keywordEval` 用例复用各自的编译结果。
 - `extensionDirect` 和 `extensionExisting` 均调用原 Java 方法，后者启用额外的扩展注册。`extensionClass`、`extensionInterface` 和 `extensionComputed` 执行相同的加一逻辑。另两项分别经字符串扩展和 JS 原型返回长度。每轮循环 256 次，耗时和分配量按单次调用折算。
 - `extensionInvalidate` 每次注册、执行、注销并再次执行，核对注销后的缺失分支。方法句柄在预热前解析，每个样本包含两次脚本执行和两次注册表变更。
+
+## JS 注册扩展方法和重载
+
+从 15.10.0 开始可直接测量脚本内注册。完成上面的构建后运行以下命令。
+
+```bash
+python test/performance/measure.py working working '^bench[.]ExtensionBenchmark[.](scriptExtension.*|extensionBridge|extensionClass|extensionDirect)$'
+python test/performance/summary.py build/perf/script-extensions.csv working working
+```
+
+- `extensionBridge` 使用旧版也支持的 `engine.registerExtension`，JS 回调接收 `self, args`。`scriptExtensionClass`、`scriptExtensionInterface` 和 `scriptExtensionComputed` 通过 `Java.registerExtension` 注册，回调通过 `this` 和普通形参调用同一个 Java 方法。`scriptExtensionString` 用严格模式函数读取字符串长度。
+- `scriptExtensionOverloaded` 同时注册零、一、二参实现，只调用一参版本。`scriptExtensionMixed` 在两个调用点交替调用一参和二参版本。初始化时验证所有重载。每批 256 次，结果按单次调用折算。
+- `scriptExtensionInvalidate` 在一次脚本执行中注册、调用、按参数个数注销，并检查方法已不可见。它和 Java 侧的 `extensionInvalidate` 包含的脚本执行次数不同。
+- 任一对照包缺少 JS 注册 API 时，`measure.py` 会跳过 `scriptExtension*`，仍能对比 15.9.0 已支持的场景。
 
 ## 三版本复跑
 

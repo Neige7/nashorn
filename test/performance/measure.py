@@ -37,11 +37,16 @@ if footprint:
     print("run,revision,version,scripts,heap_bytes,metaspace_bytes")
 else:
     # Historical snapshots can only participate in the common benchmark set.
+    exclude = None
     for _, _, jar, _ in artifacts.values():
         with ZipFile(jar) as archive:
             if "org/openjdk/nashorn/internal/runtime/linker/JavaExtensions.class" not in archive.namelist():
-                args.extend(["-e", "^bench[.]ExtensionBenchmark[.]"])
+                exclude = "^bench[.]ExtensionBenchmark[.]"
                 break
+            if b"registerExtension" not in archive.read("org/openjdk/nashorn/internal/objects/NativeJava.class"):
+                exclude = "^bench[.]ExtensionBenchmark[.]scriptExtension"
+    if exclude:
+        args.extend(["-e", exclude])
 for index, revision in enumerate(revisions + revisions[::-1], 1):
     snapshot, engine, jar, options = artifacts[revision]
     properties = (snapshot / "make/nashorn/project.properties").read_text(encoding="utf-8")

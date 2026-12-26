@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import jdk.dynalink.CallSiteDescriptor;
 import jdk.dynalink.DynamicLinker;
+import jdk.dynalink.beans.StaticClass;
 import jdk.dynalink.linker.GuardedInvocation;
 import jdk.dynalink.linker.LinkRequest;
 import org.openjdk.nashorn.internal.lookup.Lookup;
@@ -441,10 +442,13 @@ public final class GlobalConstants implements Loggable {
             final Object c = find.getObjectValue();
             // An invalidated constant can survive in a dormant compiled script.
             // Keep child-loaded host objects in the binding, not in that constant.
-            if (c != null && !(c instanceof ScriptObject) &&
-                    c.getClass().getClassLoader() != GlobalConstants.class.getClassLoader() &&
-                    !ClassCache.isHostClass(c.getClass())) {
-                return null;
+            if (c != null && !(c instanceof ScriptObject)) {
+                // Class and Java.type wrappers can be host-loaded even when their target is not.
+                final Class<?> type = c instanceof Class<?> ? (Class<?>)c :
+                        c instanceof StaticClass ? ((StaticClass)c).getRepresentedClass() : c.getClass();
+                if (type.getClassLoader() != GlobalConstants.class.getClassLoader() && !ClassCache.isHostClass(type)) {
+                    return null;
+                }
             }
 
             if (log.isEnabled()) {

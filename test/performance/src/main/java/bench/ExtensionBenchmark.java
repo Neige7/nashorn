@@ -69,7 +69,32 @@ public class ExtensionBenchmark {
             check(extensionInvalidate(), 2);
             return;
         }
-        if (!name.equals("extensionDirect")) {
+        if (name.equals("extensionBridge")) {
+            engine.eval("engine.registerExtension(Java.type('bench.ExtensionBenchmark$Host').class, 'inc'," +
+                    "function(self, args){return self.next(args[0])})");
+        } else if (name.startsWith("scriptExtension")) {
+            engine.eval("var H = Java.type('bench.ExtensionBenchmark$Host');" +
+                    "var inc = function(value){return this.next(value)}");
+            if (name.equals("scriptExtensionInvalidate")) {
+                script = compiler.compile("Java.registerExtension(H, 'inc', inc); var result=host.inc(1);" +
+                        "if(!Java.unregisterExtension(H, 'inc', 1) || typeof host.inc !== 'undefined') throw Error(); result");
+                check(script.eval(), 2);
+                return;
+            }
+            if (name.equals("scriptExtensionString")) {
+                engine.eval("Java.registerExtension(Java.type('java.lang.String'), 'countChars'," +
+                        "function(){'use strict'; return this.length})");
+            } else if (name.equals("scriptExtensionInterface")) {
+                engine.eval("Java.registerExtension(Java.type('bench.ExtensionBenchmark$Counter'), 'inc', inc)");
+            } else {
+                engine.eval("Java.registerExtension(H, 'inc', inc)");
+                if (name.equals("scriptExtensionOverloaded") || name.equals("scriptExtensionMixed")) {
+                    engine.eval("Java.registerExtension(H, 'inc', function(){return this.next(0)});" +
+                            "Java.registerExtension(H, 'inc', function(x, y){return this.next(x) + y})");
+                    check(engine.eval("host.inc() + host.inc(2,3)"), 7);
+                }
+            }
+        } else if (!name.equals("extensionDirect")) {
             Class<?> type = name.equals("extensionInterface") ? Counter.class : Host.class;
             register.invokeExact(type, "inc", NEXT);
             register.invokeExact(String.class, "countChars", LENGTH);
@@ -79,11 +104,14 @@ public class ExtensionBenchmark {
         switch (name) {
             case "extensionDirect":
             case "extensionExisting": expression = "host.next(i&63)"; break;
-            case "extensionComputed": expression = "host[key](i&63)"; break;
+            case "extensionComputed":
+            case "scriptExtensionComputed": expression = "host[key](i&63)"; break;
+            case "scriptExtensionMixed": expression = "((i&1) ? host.inc(i&63) : host.inc(i&63,0))"; break;
             case "extensionPrototype":
                 engine.eval("String.prototype.countChars = function(){return this.length}");
                 // fall through
             case "extensionString":
+            case "scriptExtensionString":
                 expression = "text.countChars()";
                 expected = 3 * BATCH;
                 break;
@@ -110,6 +138,14 @@ public class ExtensionBenchmark {
     @Benchmark @OperationsPerInvocation(BATCH) public Object extensionComputed() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object extensionString() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object extensionPrototype() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object extensionBridge() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionClass() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionInterface() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionComputed() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionString() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionOverloaded() throws Exception { return script.eval(); }
+    @Benchmark @OperationsPerInvocation(BATCH) public Object scriptExtensionMixed() throws Exception { return script.eval(); }
+    @Benchmark public Object scriptExtensionInvalidate() throws Exception { return script.eval(); }
 
     @Benchmark public int extensionInvalidate() throws Throwable {
         register.invokeExact(Host.class, "inc", NEXT);
