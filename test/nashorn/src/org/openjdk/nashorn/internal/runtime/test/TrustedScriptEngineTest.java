@@ -26,8 +26,13 @@
 package org.openjdk.nashorn.internal.runtime.test;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javax.script.Compilable;
+import javax.script.CompiledScript;
 import javax.script.ScriptContext;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineFactory;
@@ -36,6 +41,7 @@ import javax.script.ScriptException;
 import javax.script.SimpleScriptContext;
 import org.openjdk.nashorn.api.scripting.ClassFilter;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
+import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.Version;
 import org.testng.annotations.Test;
 
@@ -44,6 +50,36 @@ import org.testng.annotations.Test;
  */
 @SuppressWarnings("javadoc")
 public class TrustedScriptEngineTest {
+    @Test
+    public void compiledScriptClearsWorkerGlobal() throws Exception {
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine();
+            final CompiledScript script = ((Compilable)engine).compile(
+                    "if (reject) throw new Error('worker failure'); 42");
+            worker.submit(() -> {
+                assertNull(Context.getGlobal());
+                engine.put("reject", true);
+                try {
+                    script.eval();
+                    fail("Expected worker failure");
+                } catch (final ScriptException ex) {
+                    assertTrue(ex.getMessage().contains("worker failure"));
+                }
+                assertNull(Context.getGlobal());
+            }).get();
+            worker.submit(() -> {
+                assertNull(Context.getGlobal());
+                engine.put("reject", false);
+                assertEquals(script.eval(), 42);
+                assertNull(Context.getGlobal());
+                return null;
+            }).get();
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
     @Test
     public void versionTest() {
         final ScriptEngineManager m = new ScriptEngineManager();

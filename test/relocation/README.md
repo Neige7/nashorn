@@ -30,6 +30,16 @@ ant -k -f test/relocation/build.xml verify
 
 两个用例都在并发验证前用同一编译结果依次读取原上下文、新上下文和原上下文，检查切换后的值。
 
+## 15.7.4 宿主环境回归测试
+
+- **引擎隔离。** 同一 ScriptEngineManager 创建两个引擎，分别写入同名变量和原型属性，双向检查可见性。
+- **受检异常。** 宿主方法声明并抛出 IOException。JS 的 catch 收到同一个异常对象。未捕获时 ScriptRuntime.apply 将它包装为 RuntimeException，Java 调用方检查 cause 身份并再次调用宿主方法。原有 NumberFormatException 用例单独保留。
+- **加载器隔离。** 两个加载器分别定义同名的 Person、SharedObject 和 WindowEventHandler，验证 Java.type、重载调用、静态字段隔离和接口代理归属。
+- **卸载回收。** 一个模拟插件持续运行，另一个通过线程上下文加载器创建引擎、编译脚本并调用代理。恢复线程上下文加载器并释放局部引用后，通过 WeakReference 和 ReferenceQueue 检查退役加载器是否可回收，再调用存活插件的代理。
+- **脚本复用。** 同一编译结果轮换两组 Bindings 和两类宿主对象，执行 2000 次正常调用及 20 次预期异常，核对对象身份与独立计数。嵌套调用分别复用和切换引擎绑定，检查抛错后恢复外层 context 和输出流。单线程池连续执行失败和成功任务，检查线程上的 Global 无残留。
+
+卸载检查使用独立 HotSpot JVM 和 `-XX:SoftRefLRUPolicyMSPerMB=0`，最多请求 40 次 GC，每次等待引用队列 100 毫秒，子进程超时为 30 秒。JDK 21 默认策略下，重载调用后的加载器可能在短时间内仍被软引用保留。该测试只验证软引用允许过期后能否回收，不承诺默认配置下的回收时间，也不涵盖真实插件服务器对插件的外部引用。
+
 ## 复用的 28 个测试类
 
 源码位于 [Java 成员访问](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/)、[脚本 API](../nashorn/src/org/openjdk/nashorn/api/scripting/test/)、[运行时](../nashorn/src/org/openjdk/nashorn/internal/runtime/test/) 和 [适配器](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/)。
@@ -41,13 +51,13 @@ ant -k -f test/relocation/build.xml verify
 | NumberBoxingTest | 28 | 七种包装类型的实例和静态字段 | 同一调用点交替写入 null 和不同数字类型 |
 | StringAccessTest | 8 | 字符串字段和数组 | 代理对、空串与 null 往返 |
 | ObjectAccessTest | 8 | Java 对象字段、对象数组 | 同名异加载器类型赋值、对象身份 |
-| MethodAccessTest | 56 | 构造、静态与实例方法、重载、混合可变参数、嵌套回调、异常 | 真正的受检异常、泛型桥接方法、回调异常后的再次调用 |
+| MethodAccessTest | 57 | 构造、静态与实例方法、重载、混合可变参数、嵌套回调、受检异常与恢复 | 泛型桥接方法 |
 | ArrayConversionTest | 7 | 一维与多维数组、布尔值、List、歧义及可变参数 | 稀疏数组、多维空行、错误元素的索引和异常 |
 | ConsStringTest（javaaccess） | 3 | 拼接字符串传入 Java、镜像和对象数组 | 同一调用点交替使用 String 与拼接结果 |
 | InvocableTest | 21 | 函数和方法调用、跨引擎拒绝、上下文切换、接口、默认方法、变参、异常 | 代理生命周期、跨线程回调时上下文恢复 |
-| ScriptEngineTest | 38 | 工厂、eval、编译、跨上下文执行、参数、事件、输出和函数式接口 | 同一 CompiledScript 反复切换 Bindings、异常后重用 |
-| ScopeTest | 29 | 多全局对象、Bindings、访问器、原型、递归 eval、并发读写和子线程异常传递 | 验证线程池复用后无残留 |
-| MultipleEngineTest | 1 | 创建两个引擎并打印变量读取结果 | 断言第二个引擎不可见第一个的变量，双向测试 |
+| ScriptEngineTest | 40 | 工厂、eval、编译、跨上下文复用、参数、事件、输出、函数式接口和嵌套异常恢复 | 多层异步回调 |
+| ScopeTest | 29 | 多全局对象、Bindings、访问器、原型、递归 eval、并发读写和子线程异常传递 | 更多基本类型原型切换 |
+| MultipleEngineTest | 3 | 双向变量及原型隔离、同名类与接口隔离、模拟插件卸载 | 真实插件热重载 |
 | ScriptObjectMirrorTest | 13 | 反射、构造、成员、缓冲区、转换、this 和解包 | 跨引擎传递嵌套镜像及身份一致性 |
 | PluggableJSObjectTest | 7 | 命名与索引访问、调用、构造、迭代、内部对象隐藏 | 成员访问器抛错后的恢复 |
 | JSONCompatibleTest | 4 | 对象、数组、深层包装与非包装路径 | 循环引用、共享子对象及修改可见性 |
@@ -55,8 +65,8 @@ ant -k -f test/relocation/build.xml verify
 | JDK_8148140_Test | 2 | AbstractJSObject 直接调用和 apply 传参 | 无参数及显式 undefined |
 | JDK_8169050_Test | 1 | Dynalink 自定义链接器将 for_each 映射到 forEach | 多链接器顺序及隔离 |
 | JDK_8182996_Test | 2 | Long 的 typeof、原值和 Bindings 回读 | 将大整数边界脚本纳入重定位验证 |
-| JavaAdapterTest | 10 | 接口适配、缺失实现、默认方法、返回值和集合适配 | 同名接口的加载器隔离、适配类卸载 |
-| TrustedScriptEngineTest | 16 | 自定义加载器被调用、工厂选项、同名脚本、全局对象、ClassFilter | 双加载器同名类、缓存隔离与回收 |
+| JavaAdapterTest | 10 | 接口适配、缺失实现、默认方法、返回值和集合适配 | 多接口代理生命周期 |
+| TrustedScriptEngineTest | 17 | 自定义加载器、工厂选项、同名脚本、全局对象、ClassFilter、工作线程 Global 恢复 | 跨线程回调 |
 | JDK_8078414_Test | 5 | 镜像可转换和不可转换的类型 | 多层容器中的转换边界 |
 | JDK_8081015_Test | 4 | JS 数组转换到 Collection、Deque、List、Queue | Set 的显式转换契约、只读集合 |
 | AddAndRemoveOnListAdapterOutsideOfJavaScriptContextTest | 6 | 离开 JS 上下文后增删、首尾操作和 splice | 迭代器修改及并发访问边界 |
@@ -67,7 +77,7 @@ ant -k -f test/relocation/build.xml verify
 
 ## 原脚本和其他测试提供的补充覆盖
 
-以下为源码审查，未计入上述 353 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
+以下为源码审查，未计入上述 359 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
 
 | 场景 | 代表用例及验证内容 |
 | --- | --- |
@@ -83,7 +93,4 @@ ant -k -f test/relocation/build.xml verify
 
 ## 优先补测与判读
 
-1. **跟踪原型隔离。** 更换 Number 和 Boolean 原型的 getter，验证同一编译结果在多个全局对象间切换时的读取结果。
-2. **补齐宿主边界。** [MethodAccessTest](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/MethodAccessTest.java) 的 accessMethodthrowsCheckedException 实际捕获 NumberFormatException，属于运行时异常。应使用声明抛出 IOException 的 Java 方法，同时断言 JS 捕获、Java 侧 cause 链和下一次执行。MultipleEngineTest 只有打印，不能证明隔离。
-3. **验证插件生命周期。** 两个独立加载器加载同名类，分别验证 Java.type、方法重载及接口代理。释放引擎、脚本、代理、线程上下文加载器后，用引用队列和有限等待验证卸载。当前只确认了加载器被访问，未找到覆盖这条完整链路的断言。
-4. **补充长期复用。** 对同一编译结果轮换不同宿主对象与 Bindings，混入异常、递归调用及线程池任务，断言返回类型、对象身份和全局状态。并发测试应区分独立引擎与共享引擎的支持范围。
+**跟踪原型隔离。** 更换 Number 和 Boolean 原型的 getter，验证同一编译结果在多个全局对象间切换时的读取结果。

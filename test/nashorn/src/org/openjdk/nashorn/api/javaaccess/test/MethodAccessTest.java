@@ -29,9 +29,11 @@ import static org.testng.AssertJUnit.assertEquals;
 import static org.testng.AssertJUnit.assertFalse;
 import static org.testng.AssertJUnit.assertTrue;
 import static org.testng.internal.junit.ArrayAsserts.assertArrayEquals;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Locale;
+import javax.script.ScriptContext;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineManager;
 import javax.script.ScriptException;
@@ -75,6 +77,24 @@ public class MethodAccessTest {
 
     @Test
     public void accessMethodthrowsCheckedException() throws ScriptException {
+        final IOException failure = new IOException("host failure");
+        e.put("failure", failure);
+        try {
+            AssertJUnit.assertSame(failure, e.eval("try { o.throwChecked(failure) } catch (err) { err }"));
+            try {
+                e.eval("o.throwChecked(failure)");
+                AssertJUnit.fail("Expected the host exception to escape eval");
+            } catch (final RuntimeException ex) {
+                AssertJUnit.assertSame(failure, ex.getCause());
+            }
+            assertEquals(42, e.eval("o.overloadedMethod(21)"));
+        } finally {
+            e.getBindings(ScriptContext.ENGINE_SCOPE).remove("failure");
+        }
+    }
+
+    @Test
+    public void accessMethodThrowsNumberFormatException() throws ScriptException {
         e.eval("try {" +
                 "    var a = java.lang.Long.parseLong('foo');" +
                 "} catch(e) {" +

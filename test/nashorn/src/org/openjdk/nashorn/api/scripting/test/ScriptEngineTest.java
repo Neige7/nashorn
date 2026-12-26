@@ -28,6 +28,7 @@ package org.openjdk.nashorn.api.scripting.test;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertNull;
+import static org.testng.Assert.assertSame;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
 
@@ -249,6 +250,69 @@ public class ScriptEngineTest {
         final ScriptContext ctxt = new SimpleScriptContext();
         ctxt.setAttribute("foo", "hello", ScriptContext.ENGINE_SCOPE);
         assertEquals(compiledScript.eval(ctxt), "hello");
+    }
+
+    @Test
+    public void compiledScriptReuseAfterFailure() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final ScriptContext original = engine.getContext();
+        final Bindings[] scopes = { engine.createBindings(), engine.createBindings() };
+        final CompiledScript script = ((Compilable)engine).compile(
+                "if (reject) throw new Error('rejected'); ++count; host");
+        final int[] counts = { 0, 10000 };
+        for (int i = 0; i < scopes.length; i++) {
+            scopes[i].put("count", counts[i]);
+        }
+        for (int i = 0; i < 2000; i++) {
+            final int index = i % 2;
+            final Bindings scope = scopes[index];
+            final Object host = i % 4 < 2 ? new StringBuilder() : new Object();
+            scope.put("host", host);
+            if (i % 101 == 0) {
+                scope.put("reject", true);
+                try {
+                    script.eval(scope);
+                    fail("Expected script failure");
+                } catch (final ScriptException ex) {
+                    assertTrue(ex.getMessage().contains("rejected"));
+                }
+                assertSame(engine.getContext(), original);
+            }
+            scope.put("reject", false);
+            assertSame(script.eval(scope), host);
+            assertEquals(((Number)scope.get("count")).intValue(), ++counts[index]);
+        }
+        assertSame(engine.getContext(), original);
+        assertEquals(engine.eval("typeof count"), "undefined");
+    }
+
+    @Test
+    public void nestedCompiledScriptRestoresContext() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final Compilable compiler = (Compilable)engine;
+        final CompiledScript inner = compiler.compile("print('inner'); throw new Error('inner failure')");
+        final CompiledScript outer = compiler.compile("print('before'); invokeInner.call(); print('after'); context");
+        final ScriptContext caller = engine.getContext();
+        for (final Bindings bindings : new Bindings[] { caller.getBindings(ScriptContext.ENGINE_SCOPE), engine.createBindings() }) {
+            final ScriptContext nested = new SimpleScriptContext();
+            nested.setBindings(bindings, ScriptContext.ENGINE_SCOPE);
+            final StringWriter outerOutput = new StringWriter();
+            final StringWriter innerOutput = new StringWriter();
+            caller.setWriter(outerOutput);
+            nested.setWriter(innerOutput);
+            engine.put("invokeInner", (Callable<Void>)() -> {
+                try {
+                    inner.eval(nested);
+                    fail("Expected nested failure");
+                } catch (final ScriptException ex) {
+                    assertTrue(ex.getMessage().contains("inner failure"));
+                }
+                return null;
+            });
+            assertSame(outer.eval(), caller);
+            assertEquals(innerOutput.toString().trim(), "inner");
+            assertEquals(outerOutput.toString().trim(), "before" + System.lineSeparator() + "after");
+        }
     }
 
     @Test

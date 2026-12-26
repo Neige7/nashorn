@@ -25,12 +25,17 @@
 
 package org.openjdk.nashorn.api.javaaccess.test;
 
+import java.io.IOException;
 import javax.script.Invocable;
 import javax.script.ScriptEngine;
 import javax.script.ScriptException;
 
 @SuppressWarnings("javadoc")
 public class SharedObject {
+    public void throwChecked(final IOException failure) throws IOException {
+        throw failure;
+    }
+
 
     // Public fields
     public String                 publicString                  = "PublicString";
