@@ -6,6 +6,8 @@
 
 [15.7.10 原型缓存、列表与稀疏数组兼容性修复](results/compat.md)
 
+[JS 实现 Java 接口与扩展类的功能、回调性能和元空间分析](results/adapters.md)
+
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
 ## 复跑

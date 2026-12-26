@@ -1,0 +1,114 @@
+package bench;
+
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntUnaryOperator;
+import javax.script.Compilable;
+import javax.script.CompiledScript;
+import javax.script.Invocable;
+import javax.script.ScriptEngine;
+import javax.script.ScriptEngineManager;
+import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.infra.BenchmarkParams;
+
+@State(Scope.Thread)
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.NANOSECONDS)
+@Warmup(iterations = 4, time = 400, timeUnit = TimeUnit.MILLISECONDS)
+@Measurement(iterations = 5, time = 400, timeUnit = TimeUnit.MILLISECONDS)
+@Fork(value = 1, jvmArgsAppend = {"-Xms512m", "-Xmx512m", "-XX:+UseG1GC"})
+public class AdapterBenchmark {
+    public static class Base implements IntUnaryOperator {
+        @Override public int applyAsInt(int x) { return x + 1; }
+    }
+
+    private IntUnaryOperator target;
+    private IntUnaryOperator[] callbacks;
+    private int input = 1024;
+    private Invocable invocable;
+    private Object delegate;
+    private CompiledScript factory;
+
+    @Setup
+    public void prepare(BenchmarkParams params) throws Exception {
+        ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        if (!engine.getFactory().getEngineVersion().equals(System.getProperty("engine.version"))) {
+            throw new IllegalStateException("Unexpected engine: " + engine.getFactory().getEngineVersion());
+        }
+        engine.put("Base", Base.class);
+        engine.eval("var Op = Java.type('java.util.function.IntUnaryOperator');" +
+                "function inc(x) { return x + 1; } var impl = {applyAsInt: inc};" +
+                "var Ext = Java.extend(Base.static), Shared = Java.extend(Base.static, impl);" +
+                "var existing = new Ext(impl);");
+        invocable = (Invocable)engine;
+        delegate = engine.get("impl");
+        String name = params.getBenchmark().substring(params.getBenchmark().lastIndexOf('.') + 1);
+        switch (name) {
+            case "callJava" -> target = new Base();
+            case "callSam" -> target = (IntUnaryOperator)engine.eval("new Op(inc)");
+            case "callObject" -> target = (IntUnaryOperator)engine.eval("new Op(impl)");
+            case "callInterface", "createInterface" -> target = createInterface();
+            case "callInstance" -> target = (IntUnaryOperator)engine.get("existing");
+            case "callShared" -> target = (IntUnaryOperator)engine.eval("new Shared()");
+            case "callSuper" -> target = (IntUnaryOperator)engine.eval(
+                    "var obj = new Ext({applyAsInt:function(x){return Java.super(obj).applyAsInt(x)}}); obj");
+            case "callCachedSuper" -> target = (IntUnaryOperator)engine.eval(
+                    "var obj = new Ext({applyAsInt:function(x){return parent.applyAsInt(x)}});" +
+                    "var parent = Java.super(obj); obj");
+            case "callBoundSuper" -> target = (IntUnaryOperator)engine.eval(
+                    "var obj = new Ext({applyAsInt:function(x){return parentApply(x)}});" +
+                    "var parentApply = Java.super(obj).applyAsInt; obj");
+            case "callSuperPrefix" -> target = (IntUnaryOperator)engine.eval(
+                    "var obj = new Ext({applyAsInt:function(x){return obj.super$applyAsInt(x)}}); obj");
+            case "callClosures", "callScripts" -> {
+                callbacks = new IntUnaryOperator[16];
+                engine.eval("function make(n){return new Op(function(x){return x+n})}");
+                for (int i = 0; i < callbacks.length; i++) {
+                    int n = i + 1;
+                    callbacks[i] = (IntUnaryOperator)engine.eval(name.equals("callClosures")
+                            ? "make(" + n + ")" : "new Op(function(x){return x+" + n + "})");
+                    if (callbacks[i].applyAsInt(1024) != 1024 + n) {
+                        throw new AssertionError(name);
+                    }
+                }
+                target = callbacks[0];
+            }
+            default -> {
+                factory = ((Compilable)engine).compile(switch (name) {
+                    case "evalExisting" -> "existing";
+                    case "createSam" -> "new Op(inc)";
+                    case "createObject" -> "new Op(impl)";
+                    case "createInstance" -> "new Ext(impl)";
+                    case "createShared" -> "new Shared()";
+                    case "createFreshClass" -> "new (Java.extend(Base.static, impl))()";
+                    default -> throw new IllegalArgumentException(name);
+                });
+                target = (IntUnaryOperator)factory.eval();
+            }
+        }
+        if (target.applyAsInt(1024) != 1025 || target.applyAsInt(-2) != -1) {
+            throw new AssertionError(name);
+        }
+    }
+
+    @Benchmark public int callJava() { return target.applyAsInt(input++); }
+    @Benchmark public int callSam() { return target.applyAsInt(input++); }
+    @Benchmark public int callObject() { return target.applyAsInt(input++); }
+    @Benchmark public int callInterface() { return target.applyAsInt(input++); }
+    @Benchmark public int callInstance() { return target.applyAsInt(input++); }
+    @Benchmark public int callShared() { return target.applyAsInt(input++); }
+    @Benchmark public int callSuper() { return target.applyAsInt(input++); }
+    @Benchmark public int callCachedSuper() { return target.applyAsInt(input++); }
+    @Benchmark public int callBoundSuper() { return target.applyAsInt(input++); }
+    @Benchmark public int callSuperPrefix() { return target.applyAsInt(input++); }
+    @Benchmark public int callClosures() { return callbacks[input & 15].applyAsInt(input++); }
+    @Benchmark public int callScripts() { return callbacks[input & 15].applyAsInt(input++); }
+    @Benchmark public IntUnaryOperator createInterface() {
+        return invocable.getInterface(delegate, IntUnaryOperator.class);
+    }
+    @Benchmark public Object evalExisting() throws Exception { return factory.eval(); }
+    @Benchmark public Object createSam() throws Exception { return factory.eval(); }
+    @Benchmark public Object createObject() throws Exception { return factory.eval(); }
+    @Benchmark public Object createInstance() throws Exception { return factory.eval(); }
+    @Benchmark public Object createShared() throws Exception { return factory.eval(); }
+    @Benchmark public Object createFreshClass() throws Exception { return factory.eval(); }
+}

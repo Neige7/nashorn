@@ -61,6 +61,26 @@ ant -k -f test/relocation/build.xml verify
 - `negativeIndexDoesNotReadLength` 用会抛错的 length getter 确认负索引删除直接抛出 IndexOutOfBoundsException。
 - `deletedRangeAfterPop` 和 `shortenedDeletedRange` 覆盖删除尾部后 pop、修改 length、切片、再次删除、追加及清空，验证 Java 基本类型和引用类型数组的边界与空位。
 
+## JS 实现 Java 接口与扩展类
+
+[JavaAdapterTest](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/JavaAdapterTest.java) 新增 10 个 Java 宿主侧用例。三种打包方式都通过同一入口运行这些测试。
+
+- 通过 `Invocable.getInterface` 调用同名重载，检查 null、变参、返回数组以及动态替换、删除和恢复方法。在脚本返回后完成 CompletableFuture，检查自动转换的函数仍能回调。
+- 同时扩展一个类并实现两个接口，验证 protected 构造器与方法、final 方法、父类构造时的普通方法回退。检查抽象基类的重载构造器、类级与实例级覆盖的优先级、独立和共享状态。
+- 覆盖继承的默认方法，用 `Java.super` 调回原实现。两个实例交替使用保存的父类方法，检查接收者身份和父类内部的虚方法分派。
+- 核对回调中 Java 宿主抛出的受检异常、未声明异常的 cause 和非受检异常的身份。在同一工作线程交替调用两组 Bindings 创建的回调，并在跨引擎嵌套调用成功与失败后核对 Global。
+
+[独立诊断](AdapterDiagnostics.java) 输出原生 Java 与适配器的实际行为，便于复现尚未解决的边界问题，不纳入上面的通过数。先生成待测 JAR，在仓库根目录用 JDK 21 和 Git Bash 运行。上游快照准备方法及结果见[专项报告](../performance/results/adapters.md)。
+
+```bash
+javac -d build/adapters test/relocation/AdapterDiagnostics.java
+for jar in build/perf/386bda08/build/nashorn/dist/nashorn.jar build/nashorn/dist/nashorn.jar \
+           test/relocation/maven/target/relocated.jar test/relocation/gradle/build/libs/relocated.jar; do
+    echo "$jar"
+    java -ea -cp "build/adapters;$jar;build/nashorn/dependencies/9.11.1/*" AdapterDiagnostics
+done
+```
+
 ## 复用的 28 个测试类
 
 源码位于 [Java 成员访问](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/)、[脚本 API](../nashorn/src/org/openjdk/nashorn/api/scripting/test/)、[运行时](../nashorn/src/org/openjdk/nashorn/internal/runtime/test/) 和 [适配器](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/)。
@@ -86,7 +106,7 @@ ant -k -f test/relocation/build.xml verify
 | JDK_8148140_Test | 2 | AbstractJSObject 直接调用和 apply 传参 | 无参数及显式 undefined |
 | JDK_8169050_Test | 1 | Dynalink 自定义链接器将 for_each 映射到 forEach | 多链接器顺序及隔离 |
 | JDK_8182996_Test | 2 | Long 的 typeof、原值和 Bindings 回读 | 将大整数边界脚本纳入重定位验证 |
-| JavaAdapterTest | 10 | 接口适配、缺失实现、默认方法、返回值和集合适配 | 多接口代理生命周期 |
+| JavaAdapterTest | 20 | 接口适配、动态替换、方法重载、多接口、继承、父类调用、返回值和集合适配、异常、跨线程和跨引擎回调 | 默认方法与受检异常声明冲突、构造期回调 |
 | TrustedScriptEngineTest | 17 | 自定义加载器、工厂选项、同名脚本、全局对象、ClassFilter、工作线程 Global 恢复 | 跨线程回调 |
 | JDK_8078414_Test | 5 | 镜像可转换和不可转换的类型 | 多层容器中的转换边界 |
 | JDK_8081015_Test | 4 | JS 数组转换到 Collection、Deque、List、Queue | Set 的显式转换契约、只读集合 |
@@ -98,7 +118,7 @@ ant -k -f test/relocation/build.xml verify
 
 ## 原脚本和其他测试提供的补充覆盖
 
-以下为源码审查，未计入上述 383 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
+以下为源码审查，未计入三套互操作测试。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
 
 | 场景 | 代表用例及验证内容 |
 | --- | --- |

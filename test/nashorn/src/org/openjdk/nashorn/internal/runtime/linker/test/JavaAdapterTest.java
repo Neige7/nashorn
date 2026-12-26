@@ -24,18 +24,30 @@
  */
 package org.openjdk.nashorn.internal.runtime.linker.test;
 
+import java.io.IOException;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import javax.script.Bindings;
+import javax.script.Compilable;
+import javax.script.CompiledScript;
+import javax.script.Invocable;
 import javax.script.ScriptContext;
 import javax.script.ScriptEngine;
 import javax.script.ScriptException;
 import org.openjdk.nashorn.api.scripting.JSObject;
+import org.openjdk.nashorn.api.scripting.NashornException;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
@@ -103,6 +115,254 @@ public class JavaAdapterTest {
     private static ScriptEngine createEngine() {
         // Use no optimistic typing so we run faster; short-running tests.
         return new NashornScriptEngineFactory().getScriptEngine("-ot=false");
+    }
+
+    public interface Handler {
+        int handle(int value);
+        String handle(String value);
+        int[] copy(int... values);
+    }
+
+    @Test
+    public static void testOverloadedCallbackAndReplacement() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        final Object delegate = e.eval("var impl = {offset: 3," +
+                "handle: function(x) { return x === null ? 'null' : x + this.offset }," +
+                "copy: function(xs) { return Java.from(xs).reverse() }}; impl");
+        final Handler handler = ((Invocable)e).getInterface(delegate, Handler.class);
+        Assert.assertNotNull(handler);
+        Assert.assertEquals(handler.handle(5), 8);
+        Assert.assertEquals(handler.handle("id"), "id3");
+        Assert.assertEquals(handler.handle(null), "null");
+        Assert.assertEquals(handler.copy(1, 2, 3), new int[] {3, 2, 1});
+        Assert.assertEquals(handler.copy(), new int[0]);
+
+        e.eval("impl.handle = function(x) { return this.offset + x }");
+        Assert.assertEquals(handler.handle("id"), "3id");
+        e.eval("delete impl.handle");
+        Assert.assertNull(((Invocable)e).getInterface(delegate, Handler.class));
+        try {
+            handler.handle(1);
+            Assert.fail("Missing method should fail on the existing adapter");
+        } catch (final UnsupportedOperationException expected) {
+            Assert.assertNull(Context.getGlobal());
+        }
+        e.eval("impl.handle = function(x) { return x * this.offset }");
+        Assert.assertEquals(handler.handle(5), 15);
+    }
+
+    public static class Hook {
+        final int initial;
+
+        protected Hook(final int seed) {
+            initial = transform(seed);
+        }
+
+        protected int transform(final int x) { return x + 1; }
+        public final int call(final int x) { return transform(x); }
+    }
+
+    @Test
+    public static void testProtectedHookAndTwoInterfaces() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Hook", Hook.class);
+        final Hook hook = (Hook)e.eval(
+                "var Ext = Java.extend(Hook.static, java.lang.Runnable, java.util.function.IntSupplier);" +
+                "var obj = new Ext(7, {count: 0, run: function(){ this.count++ }," +
+                "getAsInt: function(){ return this.count }, call: function(){ return -1 }," +
+                "transform: function(x){ return Java.super(obj).transform(x) + this.count }}); obj");
+        // The instance delegate isn't installed during the superclass constructor.
+        Assert.assertEquals(hook.initial, 8);
+        Assert.assertEquals(hook.call(3), 4);
+        ((Runnable)hook).run();
+        Assert.assertEquals(((IntSupplier)hook).getAsInt(), 1);
+        Assert.assertEquals(hook.call(3), 5);
+    }
+
+    public abstract static class Task {
+        private final String prefix;
+
+        protected Task(final String prefix) { this.prefix = prefix; }
+        protected Task(final int id) { this("id" + id); }
+        protected abstract String name();
+        public String label() { return prefix + ":" + name(); }
+    }
+
+    @Test
+    public static void testAbstractClassAndOverridePrecedence() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Task", Task.class);
+        e.eval("var Shared = Java.extend(Task.static, {name: function(){return 'shared'}});" +
+                "var Ext = Java.extend(Shared)");
+        final Task shared = (Task)e.eval("new Shared('a')");
+        final Task fallback = (Task)e.eval("new Ext(7, {})");
+        final Task override = (Task)e.eval("new Ext('b', {name: function(){return 'instance'}})");
+        Assert.assertEquals(shared.label(), "a:shared");
+        Assert.assertEquals(fallback.label(), "id7:shared");
+        Assert.assertEquals(override.label(), "b:instance");
+    }
+
+    @Test
+    public static void testBoundSuperMethodKeepsReceiver() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Task", Task.class);
+        e.eval("var Ext = Java.extend(Task.static);" +
+                "function make(prefix) {" +
+                "  var obj = new Ext(prefix, {name: function(){return 'js'}," +
+                "    label: function(){return '[' + baseLabel() + ']'}});" +
+                "  var baseLabel = Java.super(obj).label; return obj;" +
+                "}");
+        final Task first = (Task)e.eval("make('one')");
+        final Task second = (Task)e.eval("make('two')");
+        Assert.assertEquals(first.label(), "[one:js]");
+        Assert.assertEquals(second.label(), "[two:js]");
+        Assert.assertEquals(first.label(), "[one:js]");
+    }
+
+    @Test
+    public static void testClassAndInstanceState() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.eval("var Type = java.util.function.IntSupplier;" +
+                "function counter(){ return {n: 0, getAsInt: function(){return ++this.n}} }" +
+                "var Ext = Java.extend(Type), impl = counter(), Shared = Java.extend(Type, impl)");
+        final IntSupplier first = (IntSupplier)e.eval("new Ext(counter())");
+        final IntSupplier second = (IntSupplier)e.eval("new Ext(counter())");
+        Assert.assertSame(first.getClass(), second.getClass());
+        Assert.assertEquals(first.getAsInt(), 1);
+        Assert.assertEquals(second.getAsInt(), 1);
+        Assert.assertEquals(first.getAsInt(), 2);
+
+        final IntSupplier a = (IntSupplier)e.eval("new Shared()");
+        final IntSupplier b = (IntSupplier)e.eval("new Shared()");
+        Assert.assertSame(a.getClass(), b.getClass());
+        Assert.assertEquals(a.getAsInt(), 1);
+        Assert.assertEquals(b.getAsInt(), 2);
+        final IntSupplier c = (IntSupplier)e.eval("new (Java.extend(Type, impl))()");
+        Assert.assertNotSame(c.getClass(), a.getClass());
+        Assert.assertEquals(c.getAsInt(), 3);
+    }
+
+    public interface DerivedSupplier extends IntSupplierWithDefault {}
+
+    @Test
+    public static void testInheritedDefaultAndSuper() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Derived", DerivedSupplier.class);
+        final DerivedSupplier s = (DerivedSupplier)e.eval(
+                "var impl = {get: function(){return Java.super(obj).get() + 1}};" +
+                "var obj = new Derived.static(impl); obj");
+        Assert.assertEquals(s.get(), 43);
+        e.eval("delete impl.get");
+        Assert.assertEquals(s.get(), 42);
+    }
+
+    @Test
+    public static void testCallbackExceptions() throws Exception {
+        final ScriptEngine e = createEngine();
+        final IOException failure = new IOException("callback");
+        e.put("host", (Callable<Void>)() -> { throw failure; });
+        e.eval("function fail(){ host.call() }");
+        final Callable<?> checked = (Callable<?>)e.eval("new java.util.concurrent.Callable(fail)");
+        final Runnable unchecked = (Runnable)e.eval("new java.lang.Runnable(fail)");
+        try {
+            checked.call();
+            Assert.fail("Expected declared exception");
+        } catch (final IOException ex) {
+            Assert.assertSame(ex, failure);
+        }
+        Assert.assertNull(Context.getGlobal());
+        try {
+            unchecked.run();
+            Assert.fail("Expected wrapped exception");
+        } catch (final RuntimeException ex) {
+            Assert.assertSame(ex.getCause(), failure);
+        }
+        Assert.assertNull(Context.getGlobal());
+        final IllegalStateException runtime = new IllegalStateException("callback");
+        e.put("host", (Callable<Void>)() -> { throw runtime; });
+        try {
+            unchecked.run();
+            Assert.fail("Expected unchecked exception");
+        } catch (final IllegalStateException ex) {
+            Assert.assertSame(ex, runtime);
+        }
+        Assert.assertNull(Context.getGlobal());
+    }
+
+    @Test
+    public static void testImplicitSamAfterEval() throws Exception {
+        final ScriptEngine e = createEngine();
+        final CompletableFuture<String> source = new CompletableFuture<>();
+        e.put("source", source);
+        final CompletableFuture<?> mapped = (CompletableFuture<?>)e.eval(
+                "var prefix = 'result:'; source.thenApply(function(value){ return prefix + value })");
+        Assert.assertFalse(mapped.isDone());
+        Assert.assertTrue(source.complete("ready"));
+        Assert.assertEquals(mapped.get(10, TimeUnit.SECONDS), "result:ready");
+        Assert.assertNull(Context.getGlobal());
+    }
+
+    @Test
+    public static void testWorkerCallbacksAcrossBindings() throws Exception {
+        final ScriptEngine e = createEngine();
+        final CompiledScript script = ((Compilable)e).compile(
+                "var count = seed; new java.util.function.IntUnaryOperator(function(x) {" +
+                "if (x < 0) throw new Error('failed ' + count); return count += x })");
+        final Bindings a = e.createBindings();
+        final Bindings b = e.createBindings();
+        a.put("seed", 10);
+        b.put("seed", 100);
+        final IntUnaryOperator first = (IntUnaryOperator)script.eval(a);
+        final IntUnaryOperator second = (IntUnaryOperator)script.eval(b);
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                Assert.assertNull(Context.getGlobal());
+                Assert.assertEquals(first.applyAsInt(1), 11);
+                Assert.assertNull(Context.getGlobal());
+                try {
+                    first.applyAsInt(-1);
+                    Assert.fail("Expected script error");
+                } catch (final NashornException ex) {
+                    Assert.assertTrue(ex.getMessage().contains("failed 11"));
+                }
+                Assert.assertNull(Context.getGlobal());
+                Assert.assertEquals(second.applyAsInt(2), 102);
+                Assert.assertNull(Context.getGlobal());
+                Assert.assertEquals(first.applyAsInt(3), 14);
+                Assert.assertNull(Context.getGlobal());
+            }).get(30, TimeUnit.SECONDS);
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    public static void testNestedCallbackRestoresOuterEngine() throws ScriptException {
+        final ScriptEngine outer = createEngine();
+        final ScriptEngine inner = createEngine();
+        final Object[] globals = new Object[2];
+        outer.put("remember", (Runnable)() -> globals[0] = Context.getGlobal());
+        inner.put("remember", (Runnable)() -> globals[1] = Context.getGlobal());
+        outer.eval("remember()");
+        inner.eval("remember()");
+        Assert.assertNotSame(globals[0], globals[1]);
+        outer.put("check", (Runnable)() -> Assert.assertSame(Context.getGlobal(), globals[0]));
+        inner.put("check", (Runnable)() -> Assert.assertSame(Context.getGlobal(), globals[1]));
+        outer.put("callback", inner.eval("new java.util.function.IntUnaryOperator(function(x) {" +
+                "check.run(); if (x < 0) throw new Error('inner'); return x + 1 })"));
+        final IntUnaryOperator call = (IntUnaryOperator)outer.eval(
+                "new java.util.function.IntUnaryOperator(function(x) {" +
+                "check.run(); try { return callback.applyAsInt(x) } finally { check.run() } })");
+        Assert.assertEquals(call.applyAsInt(5), 6);
+        try {
+            call.applyAsInt(-1);
+            Assert.fail("Expected inner exception");
+        } catch (final NashornException ex) {
+            Assert.assertTrue(ex.getMessage().contains("inner"));
+        }
+        Assert.assertNull(Context.getGlobal());
+        Assert.assertEquals(call.applyAsInt(7), 8);
     }
 
     @Test
