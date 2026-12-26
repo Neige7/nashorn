@@ -93,9 +93,9 @@ public final class ScriptObjectMirror extends AbstractJSObject implements Bindin
             }
 
             if (sobj instanceof ScriptFunction) {
-                final Object[] modArgs = globalChanged? wrapArrayLikeMe(args, oldGlobal) : args;
+                final Object[] modArgs = prepareArgs(args, oldGlobal);
                 final Object self = globalChanged? wrapLikeMe(thiz, oldGlobal) : thiz;
-                return wrapLikeMe(ScriptRuntime.apply((ScriptFunction)sobj, unwrap(self, global), unwrapArray(modArgs, global)));
+                return wrapLikeMe(ScriptRuntime.apply((ScriptFunction)sobj, unwrap(self, global), modArgs));
             }
 
             throw new RuntimeException("not a function: " + this);
@@ -123,8 +123,7 @@ public final class ScriptObjectMirror extends AbstractJSObject implements Bindin
             }
 
             if (sobj instanceof ScriptFunction) {
-                final Object[] modArgs = globalChanged? wrapArrayLikeMe(args, oldGlobal) : args;
-                return wrapLikeMe(ScriptRuntime.construct((ScriptFunction)sobj, unwrapArray(modArgs, global)));
+                return wrapLikeMe(ScriptRuntime.construct((ScriptFunction)sobj, prepareArgs(args, oldGlobal)));
             }
 
             throw new RuntimeException("not a constructor: " + this);
@@ -164,8 +163,7 @@ public final class ScriptObjectMirror extends AbstractJSObject implements Bindin
 
             final Object val = sobj.get(functionName);
             if (val instanceof ScriptFunction) {
-                final Object[] modArgs = globalChanged? wrapArrayLikeMe(args, oldGlobal) : args;
-                return wrapLikeMe(ScriptRuntime.apply((ScriptFunction)val, sobj, unwrapArray(modArgs, global)));
+                return wrapLikeMe(ScriptRuntime.apply((ScriptFunction)val, sobj, prepareArgs(args, oldGlobal)));
             } else if (val instanceof JSObject && ((JSObject)val).isFunction()) {
                 return ((JSObject)val).call(sobj, args);
             }
@@ -610,10 +608,6 @@ public final class ScriptObjectMirror extends AbstractJSObject implements Bindin
      * @return wrapped array
      */
     public static Object[] wrapArray(final Object[] args, final Object homeGlobal) {
-        return wrapArray(args, homeGlobal, false);
-    }
-
-    private static Object[] wrapArray(final Object[] args, final Object homeGlobal, final boolean jsonCompatible) {
         if (args == null || args.length == 0) {
             return args;
         }
@@ -621,14 +615,22 @@ public final class ScriptObjectMirror extends AbstractJSObject implements Bindin
         final Object[] newArgs = new Object[args.length];
         int index = 0;
         for (final Object obj : args) {
-            newArgs[index] = wrap(obj, homeGlobal, jsonCompatible);
+            newArgs[index] = wrap(obj, homeGlobal);
             index++;
         }
         return newArgs;
     }
 
-    private Object[] wrapArrayLikeMe(final Object[] args, final Object homeGlobal) {
-        return wrapArray(args, homeGlobal, jsonCompatible);
+    private Object[] prepareArgs(final Object[] args, final Global oldGlobal) {
+        if (oldGlobal == global || args == null || args.length == 0) {
+            return unwrapArray(args, global);
+        }
+        // Cross-global calls need only one private copy. Never modify the caller's varargs.
+        final Object[] result = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+            result[i] = unwrap(wrapLikeMe(args[i], oldGlobal), global);
+        }
+        return result;
     }
 
     /**

@@ -55,6 +55,20 @@ import org.testng.annotations.Test;
 @SuppressWarnings("javadoc")
 public class ScriptObjectMirrorTest {
 
+    @Test
+    public void mirrorArgumentCopies() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final Object local = engine.eval("var local = {}; local");
+        final Object foreign = engine.eval("({value: 7})", engine.createBindings());
+        final ScriptObjectMirror fn = (ScriptObjectMirror)engine.eval(
+                "function check(a, b) { return {ok: a === local && b.value === 7}; } check.run = check; check");
+        final Object[] args = { local, foreign };
+        for (final Object result : new Object[] { fn.call(null, args), fn.callMember("run", args), fn.newObject(args) }) {
+            assertEquals(((ScriptObjectMirror)result).getMember("ok"), true);
+            assertTrue(args[0] == local && args[1] == foreign);
+        }
+    }
+
     @SuppressWarnings("unchecked")
     @Test
     public void reflectionTest() throws ScriptException {

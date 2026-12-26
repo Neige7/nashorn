@@ -1,6 +1,6 @@
 # Nashorn Java 宿主性能基准
 
-[15.7.7 优化前后与上游对比](results/optimized.md) · [15.7.5 基线和退化归因](results/README.md)
+[15.7.8 基本类型 getter 和 List 分配分析](results/getter.md) · [15.7.7 数组和对象创建](results/optimized.md) · [15.7.5 基线和退化归因](results/README.md)
 
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
@@ -54,6 +54,42 @@ python test/performance/summary.py build/perf/optimized-compile.csv working 6c75
 ```
 
 三组按 A、B、C、C、B、A 顺序测量，日志和 JSON 单独保存在 `build/perf/three-way/`。C/A 和 C/B 分别对比上游和优化前版本。
+
+## 15.7.8 复跑
+
+首次使用时按前述方法构建上游快照和 harness，再执行 `bash test/performance/prepare.sh caa0fef5` 构建 15.7.7。以下命令假设工作区为 15.7.8，其他版本可用对应快照哈希替换 working。每次改变测量参数前先导出 CSV。
+
+```bash
+ant -f make/nashorn/build.xml jar
+python test/performance/measure.py 386bda08 caa0fef5 --third working --footprint > build/perf/getter-footprint.csv
+python test/performance/measure.py 386bda08 caa0fef5 --third working
+python test/performance/summary.py build/perf/getter.csv 386bda08 caa0fef5 working
+
+# 增加独立进程并延长预热
+python test/performance/measure.py 386bda08 caa0fef5 --third working '.*(primitiveGetter|listRemove)$' -f 2 -wi 6 -w 500ms -i 6 -r 400ms
+python test/performance/summary.py build/perf/getter-focus.csv 386bda08 caa0fef5 working
+
+# 关闭逃逸分析来验证参数数组分配。此组耗时不能代表默认 JVM。
+python test/performance/measure.py 386bda08 caa0fef5 --third working '.*listRemove$' -jvmArgsAppend -XX:-DoEscapeAnalysis
+python test/performance/summary.py build/perf/getter-no-ea.csv 386bda08 caa0fef5 working
+
+# 复核全量测试中波动较大的两项
+python test/performance/measure.py caa0fef5 working '.*(evalCompiled|fromJava256)$' -wi 6 -w 500ms -i 6 -r 400ms
+python test/performance/summary.py build/perf/getter-control.csv caa0fef5 working
+```
+
+需要查看分配栈时可单独运行以下命令。每轮使用独立目录，防止 JFR 文件相互覆盖。
+
+```bash
+cd build/perf
+d=caa0fef5/build/nashorn
+for i in 1 2 3 4; do
+    "$JAVA_HOME/bin/java" -Dengine.version=15.7.7 \
+        -cp "harness/classes;harness/dependency/*;$d/dist/nashorn.jar;$d/dependencies/9.11.1/*" \
+        org.openjdk.jmh.Main -foe true -prof gc -prof jfr:dir=jfr$i -wi 5 -i 4 -f 1 '.*listRemove$' >jfr$i.log 2>&1
+    "$JAVA_HOME/bin/jfr" print --events jdk.ObjectAllocationSample --stack-depth 16 jfr$i/*/profile.jfr >jfr$i.txt
+done
+```
 
 ## 如何解读
 

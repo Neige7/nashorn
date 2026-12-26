@@ -148,6 +148,12 @@ public final class PrimitiveLookup {
             }
 
             if (find != null && !find.isSelf()) {
+                // A second global invalidates this linkage before it can run shared script code.
+                final SwitchPoint singleGlobal = Context.getContext().getSingleGlobalSwitchPoint(
+                        NashornCallSiteDescriptor.getLookupInternal(desc).lookupClass());
+                if (singleGlobal != null) {
+                    return new GuardedInvocation(method, guard, link.getSwitchPoints(), null).addSwitchPoint(singleGlobal);
+                }
                 // The primitive type alone doesn't identify the global that owns the accessor.
                 final MethodHandle protoGuard = MH.filterArguments(
                         NashornGuards.getIdentityGuard(wrappedReceiver.getProto()), 0, protoFilter);

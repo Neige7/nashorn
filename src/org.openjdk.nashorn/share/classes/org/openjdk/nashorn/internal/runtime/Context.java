@@ -341,6 +341,7 @@ public final class Context {
     // A factory for linking global properties as constant method handles. It is created when the first Global
     // is created, and invalidated forever once the second global is created.
     private final AtomicReference<GlobalConstants> globalConstantsRef = new AtomicReference<>();
+    private final SwitchPoint singleGlobal = new SwitchPoint();
 
     // Are java.sql, java.sql.rowset modules found in the system?
     static final boolean javaSqlFound, javaSqlRowsetFound;
@@ -1076,6 +1077,20 @@ public final class Context {
         return new Global(this);
     }
 
+    /**
+     * @param caller class containing the call site
+     * @return a guard for sites private to this context, or null for shared or multi-global sites
+     */
+    public SwitchPoint getSingleGlobalSwitchPoint(final Class<?> caller) {
+        if (!singleGlobal.hasBeenInvalidated()) {
+            final ClassLoader loader = caller.getClassLoader();
+            if (loader instanceof ScriptLoader && ((ScriptLoader)loader).getContext() == this) {
+                return singleGlobal;
+            }
+        }
+        return null;
+    }
+
     private void createOrInvalidateGlobalConstants() {
         for (;;) {
             final GlobalConstants currentGlobalConstants = getGlobalConstants();
@@ -1083,6 +1098,9 @@ public final class Context {
                 // Subsequent invocation; we're creating our second or later Global. GlobalConstants is not safe to use
                 // with more than one Global, as the constant method handle linkages it creates create a coupling
                 // between the Global and the call sites in the compiled code.
+                if (!singleGlobal.hasBeenInvalidated()) {
+                    SwitchPoint.invalidateAll(new SwitchPoint[] { singleGlobal });
+                }
                 currentGlobalConstants.invalidateForever();
                 return;
             }

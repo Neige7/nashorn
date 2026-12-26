@@ -67,9 +67,9 @@ ant -k -f test/relocation/build.xml verify
 | ConsStringTest（javaaccess） | 3 | 拼接字符串传入 Java、镜像和对象数组 | 同一调用点交替使用 String 与拼接结果 |
 | InvocableTest | 21 | 函数和方法调用、跨引擎拒绝、上下文切换、接口、默认方法、变参、异常 | 代理生命周期、跨线程回调时上下文恢复 |
 | ScriptEngineTest | 43 | 工厂、eval、编译、跨上下文复用、参数、事件、输出、函数式接口、嵌套异常恢复、Map、List 和 Set | 多层异步回调 |
-| ScopeTest | 30 | 多全局对象、Bindings、访问器、跨上下文字面量原型隔离、递归 eval、并发读写和子线程异常传递 | 更多基本类型原型切换 |
+| ScopeTest | 31 | 多全局对象、Bindings、访问器、跨上下文字面量原型隔离、创建第二个全局对象后字符串、数字和布尔值的 getter 切换、递归 eval、并发读写和子线程异常传递 | 动态属性名访问 |
 | MultipleEngineTest | 3 | 双向变量及原型隔离、同名类与接口隔离、模拟插件卸载 | 真实插件热重载 |
-| ScriptObjectMirrorTest | 13 | 反射、构造、成员、缓冲区、转换、this 和解包 | 跨引擎传递嵌套镜像及身份一致性 |
+| ScriptObjectMirrorTest | 14 | 反射、构造、成员、缓冲区、转换、this、跨全局对象参数解包和调用方数组独立性 | 跨引擎传递嵌套镜像及身份一致性 |
 | PluggableJSObjectTest | 7 | 命名与索引访问、调用、构造、迭代、内部对象隐藏 | 成员访问器抛错后的恢复 |
 | JSONCompatibleTest | 5 | 对象、数组、深层包装、共享引用和循环引用的双向修改 | 嵌套只读对象 |
 | JDK_8068741_Test | 1 | 工厂生成调用表达式时的 null 参数 | 多参数及特殊字符 |
@@ -88,7 +88,7 @@ ant -k -f test/relocation/build.xml verify
 
 ## 原脚本和其他测试提供的补充覆盖
 
-以下为源码审查，未计入上述 375 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
+以下为源码审查，未计入上述 377 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
 
 | 场景 | 代表用例及验证内容 |
 | --- | --- |

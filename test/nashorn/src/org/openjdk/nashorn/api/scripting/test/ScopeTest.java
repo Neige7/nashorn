@@ -55,6 +55,28 @@ import org.testng.annotations.Test;
 public class ScopeTest {
 
     @Test
+    public void primitiveGetterAfterSecondGlobal() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final String define = "function install(p, value) { Object.defineProperty(p, 'score', " +
+                "{ configurable: true, get: function() { return value; } }); } " +
+                "install(String.prototype, n); install(Number.prototype, n+1); install(Boolean.prototype, n+2);";
+        engine.eval("var n = 1;" + define);
+        final CompiledScript script = ((Compilable)engine).compile("[ ''.score, (1).score, true.score ].join(',')");
+        assertEquals(script.eval(), "1,2,3");
+        engine.eval("install(String.prototype, 7)");
+        assertEquals(script.eval(), "7,2,3");
+        final Bindings second = engine.createBindings();
+        engine.eval("var n = 10;" + define, second);
+        for (int i = 0; i < 100; i++) {
+            assertEquals(script.eval(second), "10,11,12");
+            assertEquals(script.eval(), "7,2,3");
+        }
+        engine.eval("delete String.prototype.score; Object.prototype.score = 4", second);
+        assertEquals(script.eval(second), "4,11,12");
+        assertEquals(script.eval(), "7,2,3");
+    }
+
+    @Test
     public void literalPrototypeIsolation() throws ScriptException {
         final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
         final Bindings second = engine.createBindings();
