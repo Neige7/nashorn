@@ -63,11 +63,11 @@ ant -k -f test/relocation/build.xml verify
 | StringAccessTest | 8 | 字符串字段和数组 | 代理对、空串与 null 往返 |
 | ObjectAccessTest | 8 | Java 对象字段、对象数组 | 同名异加载器类型赋值、对象身份 |
 | MethodAccessTest | 59 | 构造、静态与实例方法、重载、混合可变参数、嵌套回调、受检异常与恢复、泛型桥接 | 多层泛型继承 |
-| ArrayConversionTest | 11 | 一维与多维数组、稀疏数组、布尔值、List、精确小数、转换异常与重试、歧义及可变参数 | 大型稀疏数组的内存开销 |
+| ArrayConversionTest | 12 | 一维与多维数组、稀疏数组跨位图边界的空位与副本独立性、布尔值、List、精确小数、转换异常与重试、歧义及可变参数 | 大型稀疏数组的内存开销 |
 | ConsStringTest（javaaccess） | 3 | 拼接字符串传入 Java、镜像和对象数组 | 同一调用点交替使用 String 与拼接结果 |
 | InvocableTest | 21 | 函数和方法调用、跨引擎拒绝、上下文切换、接口、默认方法、变参、异常 | 代理生命周期、跨线程回调时上下文恢复 |
 | ScriptEngineTest | 43 | 工厂、eval、编译、跨上下文复用、参数、事件、输出、函数式接口、嵌套异常恢复、Map、List 和 Set | 多层异步回调 |
-| ScopeTest | 29 | 多全局对象、Bindings、访问器、原型、递归 eval、并发读写和子线程异常传递 | 更多基本类型原型切换 |
+| ScopeTest | 30 | 多全局对象、Bindings、访问器、跨上下文字面量原型隔离、递归 eval、并发读写和子线程异常传递 | 更多基本类型原型切换 |
 | MultipleEngineTest | 3 | 双向变量及原型隔离、同名类与接口隔离、模拟插件卸载 | 真实插件热重载 |
 | ScriptObjectMirrorTest | 13 | 反射、构造、成员、缓冲区、转换、this 和解包 | 跨引擎传递嵌套镜像及身份一致性 |
 | PluggableJSObjectTest | 7 | 命名与索引访问、调用、构造、迭代、内部对象隐藏 | 成员访问器抛错后的恢复 |
@@ -88,7 +88,7 @@ ant -k -f test/relocation/build.xml verify
 
 ## 原脚本和其他测试提供的补充覆盖
 
-以下为源码审查，未计入上述 373 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
+以下为源码审查，未计入上述 375 项。文件名相对 [script](../nashorn/script/)，省略 `.js` 扩展名。
 
 | 场景 | 代表用例及验证内容 |
 | --- | --- |

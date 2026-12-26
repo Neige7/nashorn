@@ -110,6 +110,44 @@ public class ArrayConversionTest {
     }
 
     @Test
+    public void deletedPrimitiveArrayCopies() throws ScriptException {
+        for (final String type : new String[] { "int", "double" }) {
+            final boolean ints = type.equals("int");
+            final int[] integers = new int[257];
+            final double[] doubles = new double[257];
+            Arrays.fill(integers, 17);
+            Arrays.fill(doubles, -1.25);
+            e.put("sourceArray", ints ? integers : doubles);
+            try {
+                for (final int[] holes : new int[][] { { 63, 64, 65 }, { 0, 63, 64, 66, 255, 256 } }) {
+                    e.eval("a = Java.from(sourceArray)");
+                    for (final int index : holes) {
+                        e.eval("delete a[" + index + "]");
+                    }
+                    final String convert = "Java.to(a, '" + type + "[]')";
+                    final Object copy = e.eval(convert);
+                    for (int i = 0; i < integers.length; i++) {
+                        final boolean hole = Arrays.binarySearch(holes, i) >= 0;
+                        if (ints) {
+                            assertEquals(hole ? 0 : 17, ((int[])copy)[i]);
+                        } else if (hole) {
+                            assertEquals(true, Double.isNaN(((double[])copy)[i]));
+                        } else {
+                            assertEquals(-1.25, ((double[])copy)[i], 0.0);
+                        }
+                    }
+                    java.lang.reflect.Array.set(copy, 1, 42);
+                    assertEquals(true, e.eval("a[1] === sourceArray[1] && !(63 in a)"));
+                    assertEquals(true, e.eval("a[63] = 7; " + convert + "[63] === 7"));
+                }
+            } finally {
+                e.getBindings(ScriptContext.ENGINE_SCOPE).remove("sourceArray");
+                e.getBindings(ScriptContext.ENGINE_SCOPE).remove("a");
+            }
+        }
+    }
+
+    @Test
     public void decimalArrayRoundTrip() throws ScriptException {
         final BigDecimal decimal = new BigDecimal("9007199254740993.125");
         final BigDecimal[] source = { decimal, null, decimal };

@@ -1,6 +1,6 @@
 # Nashorn Java 宿主性能基准
 
-[本次结果、修复归因和原始数据](results/README.md)
+[15.7.7 优化前后与上游对比](results/optimized.md) · [15.7.5 基线和退化归因](results/README.md)
 
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
@@ -30,9 +30,34 @@ python test/performance/measure.py 386bda08 6c750c8a --footprint > build/perf/fo
 
 只查看已保存的采样数据时，可用 `python test/performance/summary.py test/performance/results/comparison.csv`。CSV 保存每次正式迭代的耗时及分配量，未做异常值剔除。
 
+## 三版本复跑
+
+以下命令复用上游和优化前快照，以当前工作区重新构建的 JAR 作为第三组。测量期间保持源码和产物不变。也可以用 prepare.sh 构建第三个提交，将三条 Python 命令里的 working 都换成该提交哈希。
+
+```bash
+ant -f make/nashorn/build.xml jar
+python test/performance/measure.py 386bda08 6c750c8a --third working --footprint > build/perf/optimized-footprint.csv
+python test/performance/measure.py 386bda08 6c750c8a --third working
+python test/performance/summary.py build/perf/optimized.csv 386bda08 6c750c8a working
+
+# 单独复测对象创建。保留前一步的 CSV，因为同目录日志和 JSON 会被覆盖。
+python test/performance/measure.py 386bda08 6c750c8a --third working '.*objectLiteral$' -wi 6 -w 600ms -i 6 -r 500ms
+python test/performance/summary.py build/perf/optimized-object.csv 386bda08 6c750c8a working
+
+# 对照优化前后其他波动较大的项目
+python test/performance/measure.py 6c750c8a working '.*(compileUnique|evalCompiled|javaCall|listRemove)$' -wi 6 -w 500ms -i 6 -r 400ms
+python test/performance/summary.py build/perf/optimized-control.csv 6c750c8a working
+
+# 单独复核新源码编译，调换版本顺序
+python test/performance/measure.py working 6c750c8a '.*compileUnique$' -wi 8 -w 700ms -i 8 -r 600ms
+python test/performance/summary.py build/perf/optimized-compile.csv working 6c750c8a
+```
+
+三组按 A、B、C、C、B、A 顺序测量，日志和 JSON 单独保存在 `build/perf/three-way/`。C/A 和 C/B 分别对比上游和优化前版本。
+
 ## 如何解读
 
-- 顺序为 A、B、B、A。每轮每项单独启动 JVM，单线程、G1、固定 512 MiB 堆，预热 4 × 400 ms，测量 5 × 400 ms。JMH 使用 AverageTime 和 gc profiler。不要同时运行其他压测或构建。
+- 双版本顺序为 A、B、B、A。每轮每项单独启动 JVM，单线程、G1、固定 512 MiB 堆，预热 4 × 400 ms，测量 5 × 400 ms。JMH 使用 AverageTime 和 gc profiler。不要同时运行其他压测或构建。
 - 表中每项取两轮共 10 个迭代均值的中位数。时间变化为 B/A − 1，正值代表更慢。B2/A1 与 B3/A4 列分别使用相邻两轮各自的中位数计算变化。两组方向相反时，优先增加独立 JVM 数量。10 个迭代并非 10 个独立进程。
 - B/op 是单位操作新分配的堆字节数，不能据此推断泄漏或最大驻留内存。CompiledFootprint 先编译 512 个不同脚本预热，在强引用保留额外 1,024 个编译结果前后各请求 GC 并读取堆及 Metaspace 用量。脚本不执行，包含引擎缓存和 JVM 自身变化，适合比较量级。
 

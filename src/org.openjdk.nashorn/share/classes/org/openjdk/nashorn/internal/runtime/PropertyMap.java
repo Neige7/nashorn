@@ -101,6 +101,23 @@ public class PropertyMap implements Iterable<Object>, Serializable {
     /** History of prototypes, used to limit map duplication. */
     private transient WeakHashMap<ScriptObject, SoftReference<PropertyMap>> protoHistory;
 
+    // Never rebind a cleared reference: compiled guards can outlive the first global.
+    private transient volatile WeakReference<ScriptObject> literalPrototype;
+
+    boolean matchesLiteralPrototype(final ScriptObject prototype) {
+        WeakReference<ScriptObject> first = literalPrototype;
+        if (first == null) {
+            synchronized (this) {
+                first = literalPrototype;
+                if (first == null) {
+                    literalPrototype = new WeakReference<>(prototype);
+                    return true;
+                }
+            }
+        }
+        return first.get() == prototype;
+    }
+
     /** SwitchPoints for properties inherited form this map */
     private transient PropertySwitchPoints propertySwitchPoints;
 

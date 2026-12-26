@@ -188,6 +188,22 @@ public final class BitVector implements Cloneable {
     }
 
     /**
+     * @param fromIndex first bit to examine, inclusive
+     * @return the next set bit, or -1 if none remains
+     */
+    public long nextSetBit(final long fromIndex) {
+        int index = (int)(fromIndex >>> BITSHIFT);
+        long word = slot(index) & (-1L << fromIndex);
+        while (word == 0) {
+            if (++index >= bits.length) {
+                return -1;
+            }
+            word = bits[index];
+        }
+        return ((long)index << BITSHIFT) + Long.numberOfTrailingZeros(word);
+    }
+
+    /**
      * Test if a bit is clear in the bit vector.
      * @param bit Bit number.
      * @return true if bit in question is clear

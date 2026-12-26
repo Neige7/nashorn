@@ -55,6 +55,21 @@ import org.testng.annotations.Test;
 public class ScopeTest {
 
     @Test
+    public void literalPrototypeIsolation() throws ScriptException {
+        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final Bindings second = engine.createBindings();
+        final Bindings third = engine.createBindings();
+        engine.eval("Object.defineProperty(Object.prototype, 'foo', {get: function(){return this.id}})");
+        engine.eval("Object.prototype.foo = 'second'", second);
+        final CompiledScript script = ((Compilable)engine).compile("({id: 'first'}).foo");
+        for (int i = 0; i < 100; i++) {
+            assertEquals(script.eval(), "first");
+            assertEquals(script.eval(second), "second");
+            assertNull(script.eval(third));
+        }
+    }
+
+    @Test
     public void createBindingsTest() {
         final ScriptEngineManager m = new ScriptEngineManager();
         final ScriptEngine e = m.getEngineByName("nashorn");

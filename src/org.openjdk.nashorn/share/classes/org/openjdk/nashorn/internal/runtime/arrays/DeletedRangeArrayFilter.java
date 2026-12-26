@@ -25,6 +25,7 @@
 
 package org.openjdk.nashorn.internal.runtime.arrays;
 
+import java.util.Arrays;
 import org.openjdk.nashorn.internal.runtime.JSType;
 import org.openjdk.nashorn.internal.runtime.ScriptRuntime;
 
@@ -78,6 +79,20 @@ final class DeletedRangeArrayFilter extends ArrayFilter {
 
     @Override
     public Object asArrayOfType(final Class<?> componentType) {
+        if (componentType == int.class && underlying instanceof IntArrayData) {
+            final int[] copy = (int[])underlying.asArrayOfType(componentType);
+            if (!isEmpty() && lo < copy.length) {
+                Arrays.fill(copy, (int)lo, (int)Math.min(hi + 1, copy.length), 0);
+            }
+            return copy;
+        }
+        if (componentType == double.class && underlying instanceof NumberArrayData) {
+            final double[] copy = (double[])underlying.asArrayOfType(componentType);
+            if (!isEmpty() && lo < copy.length) {
+                Arrays.fill(copy, (int)lo, (int)Math.min(hi + 1, copy.length), Double.NaN);
+            }
+            return copy;
+        }
         return JSType.convertArray(asObjectArray(), componentType);
     }
 

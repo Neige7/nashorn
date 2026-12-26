@@ -63,6 +63,20 @@ final class DeletedArrayFilter extends ArrayFilter {
 
     @Override
     public Object asArrayOfType(final Class<?> componentType) {
+        if (componentType == int.class && underlying instanceof IntArrayData) {
+            final int[] copy = (int[])underlying.asArrayOfType(componentType);
+            for (long i = deleted.nextSetBit(0); i >= 0 && i < copy.length; i = deleted.nextSetBit(i + 1)) {
+                copy[(int)i] = 0;
+            }
+            return copy;
+        }
+        if (componentType == double.class && underlying instanceof NumberArrayData) {
+            final double[] copy = (double[])underlying.asArrayOfType(componentType);
+            for (long i = deleted.nextSetBit(0); i >= 0 && i < copy.length; i = deleted.nextSetBit(i + 1)) {
+                copy[(int)i] = Double.NaN;
+            }
+            return copy;
+        }
         // Replace holes with undefined before converting the backing store's EMPTY markers.
         return JSType.convertArray(asObjectArray(), componentType);
     }
