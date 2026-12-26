@@ -1169,7 +1169,7 @@ public final class NativeArray extends ScriptObject implements OptimisticBuiltin
         final Object cmpThis = cmp == null || Bootstrap.isStrictCallable(cmp) ? ScriptRuntime.UNDEFINED : Global.instance();
 
         try {
-            list.sort(new Comparator<>() {
+            list.sort(new Comparator<Object>() {
                 private final MethodHandle call_cmp = getCALL_CMP();
                 @Override
                 public int compare(final Object x, final Object y) {
@@ -1499,7 +1499,7 @@ public final class NativeArray extends ScriptObject implements OptimisticBuiltin
     }
 
     private static boolean applyEvery(final Object self, final Object callbackfn, final Object thisArg) {
-        return new IteratorAction<>(Global.toObject(self), callbackfn, thisArg, true) {
+        return new IteratorAction<Boolean>(Global.toObject(self), callbackfn, thisArg, true) {
             private final MethodHandle everyInvoker = getEVERY_CALLBACK_INVOKER();
 
             @Override
@@ -1519,7 +1519,7 @@ public final class NativeArray extends ScriptObject implements OptimisticBuiltin
      */
     @Function(attributes = Attribute.NOT_ENUMERABLE, arity = 1)
     public static boolean some(final Object self, final Object callbackfn, final Object thisArg) {
-        return new IteratorAction<>(Global.toObject(self), callbackfn, thisArg, false) {
+        return new IteratorAction<Boolean>(Global.toObject(self), callbackfn, thisArg, false) {
             private final MethodHandle someInvoker = getSOME_CALLBACK_INVOKER();
 
             @Override
@@ -1589,7 +1589,7 @@ public final class NativeArray extends ScriptObject implements OptimisticBuiltin
      */
     @Function(attributes = Attribute.NOT_ENUMERABLE, arity = 1)
     public static NativeArray filter(final Object self, final Object callbackfn, final Object thisArg) {
-        return new IteratorAction<>(Global.toObject(self), callbackfn, thisArg, new NativeArray()) {
+        return new IteratorAction<NativeArray>(Global.toObject(self), callbackfn, thisArg, new NativeArray()) {
             private long to = 0;
             private final MethodHandle filterInvoker = getFILTER_CALLBACK_INVOKER();
 
@@ -1622,7 +1622,7 @@ public final class NativeArray extends ScriptObject implements OptimisticBuiltin
         }
 
         //if initial value is ScriptRuntime.UNDEFINED - step forward once.
-        return new IteratorAction<>(Global.toObject(self), callbackfn, ScriptRuntime.UNDEFINED, initialValue, iter) {
+        return new IteratorAction<Object>(Global.toObject(self), callbackfn, ScriptRuntime.UNDEFINED, initialValue, iter) {
             private final MethodHandle reduceInvoker = getREDUCE_CALLBACK_INVOKER();
 
             @Override

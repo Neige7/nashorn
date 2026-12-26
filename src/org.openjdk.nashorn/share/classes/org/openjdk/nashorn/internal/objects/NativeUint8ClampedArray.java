@@ -84,7 +84,7 @@ public final class NativeUint8ClampedArray extends ArrayBufferView {
         private static final MethodHandle RINT_O   = staticCall(MethodHandles.lookup(), Uint8ClampedArrayData.class, "rint", Object.class, Object.class).methodHandle();
 
         private Uint8ClampedArrayData(final ByteBuffer nb, final int start, final int end) {
-            super((nb.position(start).limit(end)).slice(), end - start);
+            super(range(nb, start, end).slice(), end - start);
         }
 
         @Override

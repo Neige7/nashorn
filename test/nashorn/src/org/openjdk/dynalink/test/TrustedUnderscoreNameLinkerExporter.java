@@ -58,7 +58,7 @@ public final class TrustedUnderscoreNameLinkerExporter extends GuardingDynamicLi
     // translate underscore_separated name as a CamelCase name
     private static String translateToCamelCase(final String name) {
         final Matcher m = UNDERSCORE_NAME.matcher(name);
-        final StringBuilder buf = new StringBuilder();
+        final StringBuffer buf = new StringBuffer();
         while (m.find()) {
             m.appendReplacement(buf, m.group(1).toUpperCase());
         }

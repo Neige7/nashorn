@@ -8,12 +8,11 @@ import java.util.Set;
 import javax.script.Compilable;
 import javax.script.CompiledScript;
 import javax.script.ScriptEngine;
-import javax.script.ScriptEngineManager;
 
 /** Metaspace used while a host holds adapters, and after releasing them. */
 public final class AdapterFootprint {
     private static final MemoryPoolMXBean META = ManagementFactory.getMemoryPoolMXBeans().stream()
-            .filter(pool -> pool.getName().equals("Metaspace")).findFirst().orElseThrow();
+            .filter(pool -> pool.getName().equals("Metaspace")).findFirst().orElseThrow(IllegalStateException::new);
 
     private static long sample() throws InterruptedException {
         for (int i = 0; i < 2; i++) {
@@ -24,7 +23,7 @@ public final class AdapterFootprint {
     }
 
     public static void main(String[] args) throws Exception {
-        ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        ScriptEngine engine = Engines.create();
         engine.put("Base", AdapterBenchmark.Base.class);
         engine.eval("var impl = {applyAsInt: function(x){return x+1}};" +
                 "var Shared = Java.extend(Base.static, impl)");

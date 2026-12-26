@@ -27,6 +27,7 @@ package org.openjdk.nashorn.internal.runtime.options;
 
 import java.util.Locale;
 import java.util.TimeZone;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.QuotedStringTokenizer;
 
 /**
@@ -361,7 +362,7 @@ public final class OptionTemplate implements Comparable<OptionTemplate> {
                 if (pos >= LINE_BREAK && Character.isWhitespace(c)) {
                     pos = 0;
                     sb.append("\n\t");
-                    sb.append(" ".repeat(Math.max(0, indent)));
+                    sb.append(JdkSupport.repeat(' ', Math.max(0, indent)));
                 }
             }
             sb.append(')');

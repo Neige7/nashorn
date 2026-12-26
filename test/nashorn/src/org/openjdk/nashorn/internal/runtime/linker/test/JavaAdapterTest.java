@@ -441,7 +441,7 @@ public class JavaAdapterTest {
 
     @Test
     public static void testSealedTypes() throws ScriptException {
-        if (Runtime.version().feature() < 17) {
+        if (Double.parseDouble(System.getProperty("java.specification.version")) < 17) {
             throw new SkipException("Requires the sealed JDK types introduced in Java 17");
         }
         final ScriptEngine e = createEngine();
@@ -468,7 +468,7 @@ public class JavaAdapterTest {
 
     @Test
     public static void testSealedInvocableInterface() throws Exception {
-        if (Runtime.version().feature() < 17) {
+        if (Double.parseDouble(System.getProperty("java.specification.version")) < 17) {
             throw new SkipException("Requires the sealed ConstantDesc interface");
         }
         final ScriptEngine e = createEngine();

@@ -20,6 +20,7 @@
 package org.openjdk.nashorn.internal.runtime.regexp.joni.ast;
 
 import java.util.Set;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.regexp.joni.Config;
 import org.openjdk.nashorn.internal.runtime.regexp.joni.WarnCallback;
 import org.openjdk.nashorn.internal.runtime.regexp.joni.constants.NodeType;
@@ -95,7 +96,7 @@ public abstract class Node implements NodeType {
         }
 
         final StringBuilder pad = new StringBuilder("  ");
-        pad.append(String.valueOf(pad).repeat(Math.max(0, level)));
+        pad.append(JdkSupport.repeat(' ', 2 * Math.max(0, level)));
 
         return value.toString().replace("\n",  "\n" + pad);
     }

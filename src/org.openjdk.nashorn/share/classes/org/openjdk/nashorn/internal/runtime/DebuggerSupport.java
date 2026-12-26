@@ -372,7 +372,7 @@ final class DebuggerSupport {
                     sb.append("\\u");
 
                     final String hex = Integer.toHexString(ch);
-                    sb.append("0".repeat(4 - hex.length()));
+                    sb.append(JdkSupport.repeat('0', 4 - hex.length()));
                     sb.append(hex);
                 } else {
                     sb.append(ch);

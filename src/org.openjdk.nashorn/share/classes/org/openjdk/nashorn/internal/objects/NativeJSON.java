@@ -45,6 +45,7 @@ import org.openjdk.nashorn.internal.objects.annotations.Where;
 import org.openjdk.nashorn.internal.runtime.ConsString;
 import org.openjdk.nashorn.internal.runtime.JSONFunctions;
 import org.openjdk.nashorn.internal.runtime.JSType;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.PropertyMap;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
 import org.openjdk.nashorn.internal.runtime.arrays.ArrayLikeIterator;
@@ -175,7 +176,7 @@ public final class NativeJSON extends ScriptObject {
             if (indent < 1) {
                 gap = "";
             } else {
-                gap = " ".repeat(indent);
+                gap = JdkSupport.repeat(' ', indent);
             }
         } else if (JSType.isString(modSpace)) {
             final String str = modSpace.toString();

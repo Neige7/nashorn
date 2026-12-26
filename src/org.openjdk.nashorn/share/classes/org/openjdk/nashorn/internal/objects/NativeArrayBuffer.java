@@ -232,10 +232,14 @@ public final class NativeArrayBuffer extends ScriptObject {
     }
 
     ByteBuffer getBuffer(final int offset) {
-        return nb.duplicate().position(offset);
+        final ByteBuffer buffer = nb.duplicate();
+        buffer.position(offset);
+        return buffer;
     }
 
     ByteBuffer getBuffer(final int offset, final int length) {
-        return getBuffer(offset).limit(length);
+        final ByteBuffer buffer = getBuffer(offset);
+        buffer.limit(length);
+        return buffer;
     }
 }

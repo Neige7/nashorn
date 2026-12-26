@@ -32,8 +32,16 @@
 
 var ArrayList = java.util.ArrayList;
 var HashMap = java.util.HashMap;
-var listOf = java.util.List.of;
-var mapOf = java.util.Map.of;
+var listOf = java.util.List.of || function() {
+    return java.util.Arrays.asList(Java.to(Array.prototype.slice.call(arguments), "java.lang.Object[]"));
+};
+var mapOf = java.util.Map.of || function() {
+    var map = new HashMap();
+    for (var i = 0; i < arguments.length; i += 2) {
+        map.put(arguments[i], arguments[i + 1]);
+    }
+    return map;
+};
 
 // Remove from a list
 (function() {

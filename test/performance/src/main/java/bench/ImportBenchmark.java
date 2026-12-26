@@ -1,13 +1,13 @@
 package bench;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.script.Compilable;
 import javax.script.CompiledScript;
 import javax.script.Invocable;
 import javax.script.ScriptEngine;
-import javax.script.ScriptEngineManager;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.BenchmarkParams;
 
@@ -23,7 +23,7 @@ public class ImportBenchmark {
 
     @Setup
     public void prepare(BenchmarkParams params) throws Exception {
-        ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        ScriptEngine engine = Engines.create();
         if (!engine.getFactory().getEngineVersion().equals(System.getProperty("engine.version"))) {
             throw new IllegalStateException("Unexpected engine: " + engine.getFactory().getEngineVersion());
         }
@@ -33,7 +33,7 @@ public class ImportBenchmark {
         boolean classes = name.contains("Class");
         List<String> imports = new ArrayList<>();
         if (classes) {
-            List.of(("AbstractCollection AbstractList AbstractMap AbstractQueue AbstractSet ArrayDeque ArrayList Arrays " +
+            Arrays.asList(("AbstractCollection AbstractList AbstractMap AbstractQueue AbstractSet ArrayDeque ArrayList Arrays " +
                     "Base64 BitSet Calendar Collections Comparator Date Deque Dictionary DoubleSummaryStatistics EnumMap " +
                     "EnumSet Enumeration EventListener EventObject Formattable Formatter GregorianCalendar HashSet " +
                     "Hashtable IdentityHashMap IntSummaryStatistics Iterator LinkedHashMap LinkedHashSet LinkedList " +
@@ -43,8 +43,18 @@ public class ImportBenchmark {
                     "StringTokenizer Timer TimeZone TreeMap TreeSet").split(" ")).stream()
                     .limit(count - 1).forEach(c -> imports.add("java.util." + c));
         } else {
-            ModuleLayer.boot().modules().stream().flatMap(m -> m.getPackages().stream())
-                    .filter(p -> p.startsWith("java.") && !p.equals("java.util")).sorted()
+            // Use the same public packages on every JDK, including pre-module runtimes.
+            Arrays.stream(("java.awt java.awt.color java.awt.datatransfer java.awt.dnd java.awt.event java.awt.font " +
+                    "java.awt.geom java.awt.im java.awt.im.spi java.awt.image java.awt.image.renderable java.awt.print " +
+                    "java.beans java.beans.beancontext java.io java.lang java.lang.annotation java.lang.instrument " +
+                    "java.lang.invoke java.lang.management java.lang.ref java.lang.reflect java.math java.net java.nio " +
+                    "java.nio.channels java.nio.channels.spi java.nio.charset java.nio.charset.spi java.nio.file " +
+                    "java.nio.file.attribute java.nio.file.spi java.rmi java.rmi.dgc java.rmi.registry java.rmi.server " +
+                    "java.security java.security.cert java.security.interfaces java.security.spec java.sql java.text " +
+                    "java.text.spi java.time java.time.chrono java.time.format java.time.temporal java.time.zone " +
+                    "java.util.concurrent java.util.concurrent.atomic java.util.concurrent.locks java.util.function " +
+                    "java.util.jar java.util.logging java.util.prefs java.util.regex java.util.spi java.util.stream " +
+                    "java.util.zip javax.script javax.sql javax.xml javax.management").split(" "))
                     .limit(count - 1).forEach(imports::add);
         }
         // Put the target at the end of the search order for both APIs.

@@ -49,6 +49,7 @@ import jdk.dynalink.Operation;
 import jdk.dynalink.StandardNamespace;
 import jdk.dynalink.StandardOperation;
 import org.openjdk.nashorn.internal.ir.debug.NashornTextifier;
+import org.openjdk.nashorn.internal.runtime.ClassCache;
 import org.openjdk.nashorn.internal.runtime.ScriptRuntime;
 
 /**
@@ -161,8 +162,8 @@ public final class NashornCallSiteDescriptor extends CallSiteDescriptor {
      */
     public static final int FLAGS_MASK = (1 << CALLSITE_PROGRAM_POINT_SHIFT) - 1;
 
-    private static final ClassValue<Map<NashornCallSiteDescriptor, NashornCallSiteDescriptor>> canonicals =
-            new ClassValue<>() {
+    private static final ClassCache<Map<NashornCallSiteDescriptor, NashornCallSiteDescriptor>> canonicals =
+            new ClassCache<Map<NashornCallSiteDescriptor, NashornCallSiteDescriptor>>() {
         @Override
         protected Map<NashornCallSiteDescriptor, NashornCallSiteDescriptor> computeValue(final Class<?> type) {
             return new ConcurrentHashMap<>();

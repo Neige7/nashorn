@@ -1,6 +1,14 @@
 <project name="relocation" default="verify">
     <property file="../../make/nashorn/project.properties"/>
     <property name="tests" location="../nashorn/src"/>
+    <condition property="java8"><equals arg1="${ant.java.version}" arg2="1.8"/></condition>
+    <condition property="engine" value="java8/dist/nashorn-java8.jar" else="dist/nashorn.jar"><isset property="java8"/></condition>
+    <condition property="relocated" value="relocated-java8.jar" else="relocated.jar"><isset property="java8"/></condition>
+    <!-- 限制测试 JVM 中的引擎发现，避免加载 JDK 自带的 Nashorn -->
+    <condition property="isolation" value="-Djava.ext.dirs=empty-ext"><isset property="java8"/></condition>
+    <condition property="isolation" value="--limit-modules java.se,jdk.dynalink,jdk.unsupported,jdk.management" else="">
+        <equals arg1="${ant.java.version}" arg2="11"/>
+    </condition>
     <path id="libs">
         <fileset dir="../../build/nashorn/dependencies/${asm.version}" includes="*.jar"/>
         <fileset dir="../nashorn/lib" includes="*.jar"/>
@@ -40,6 +48,13 @@
                 </fileset>
                 <filterchain><replacestring from="org.openjdk.nashorn" to="@{pkg}"/></filterchain>
             </copy>
+            <local name="dynalink"/>
+            <condition property="dynalink" value="@{pkg}.internal.dynalink" else="jdk.dynalink">
+                <isset property="java8"/>
+            </condition>
+            <replaceregexp match="\bjdk\.dynalink\." replace="${dynalink}." flags="g" encoding="UTF-8">
+                <fileset dir="${work}/src" includes="**/*.java"/>
+            </replaceregexp>
             <local name="pkg.path"/>
             <loadresource property="pkg.path">
                 <string value="@{pkg}"/>
@@ -48,13 +63,14 @@
             <copy todir="${work}/classes/${pkg.path}/api/scripting/test/resources">
                 <fileset dir="${tests}/org/openjdk/nashorn/api/scripting/test/resources"/>
             </copy>
-            <copy todir="${work}/classes/META-INF/services"
+            <copy tofile="${work}/classes/META-INF/services/${dynalink}.linker.GuardingDynamicLinkerExporter"
                   file="${tests}/META-INF/services/jdk.dynalink.linker.GuardingDynamicLinkerExporter"/>
             <javac srcdir="${work}/src" destdir="${work}/classes" encoding="UTF-8" debug="true" includeantruntime="false">
                 <classpath><pathelement location="@{jar}"/><path refid="libs"/></classpath>
             </javac>
             <testng outputdir="${work}/reports" haltonfailure="true">
                 <jvmarg value="-ea"/>
+                <jvmarg line="${isolation}"/>
                 <classpath>
                     <pathelement location="${work}/classes"/>
                     <pathelement location="@{jar}"/>
@@ -66,13 +82,13 @@
     </macrodef>
 
     <target name="baseline" depends="prepare">
-        <check name="baseline" jar="../../build/nashorn/dist/nashorn.jar" pkg="org.openjdk.nashorn"/>
+        <check name="baseline" jar="../../build/nashorn/${engine}" pkg="org.openjdk.nashorn"/>
     </target>
     <target name="maven" depends="prepare">
-        <check name="maven" jar="maven/target/relocated.jar"/>
+        <check name="maven" jar="maven/target/${relocated}"/>
     </target>
     <target name="gradle" depends="prepare">
-        <check name="gradle" jar="gradle/build/libs/relocated.jar"/>
+        <check name="gradle" jar="gradle/build/libs/${relocated}"/>
     </target>
     <target name="verify" depends="baseline,maven,gradle"/>
 </project>

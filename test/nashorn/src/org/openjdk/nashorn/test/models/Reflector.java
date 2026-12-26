@@ -40,10 +40,10 @@ import org.openjdk.nashorn.api.scripting.AbstractJSObject;
  */
 public final class Reflector {
     private Reflector() {}
-    private static final Module NASHORN_MOD = AbstractJSObject.class.getModule();
+    private static final java.security.ProtectionDomain NASHORN_DOMAIN = AbstractJSObject.class.getProtectionDomain();
 
     public static void setAccessible(Executable e) {
-        if (e.getDeclaringClass().getModule() != NASHORN_MOD) {
+        if (e.getDeclaringClass().getProtectionDomain() != NASHORN_DOMAIN) {
             throw new RuntimeException(e + " is not from Nashorn module");
         }
 
@@ -51,7 +51,7 @@ public final class Reflector {
     }
 
     public static void setAccessible(Field f) {
-        if (f.getDeclaringClass().getModule() != NASHORN_MOD) {
+        if (f.getDeclaringClass().getProtectionDomain() != NASHORN_DOMAIN) {
             throw new RuntimeException(f + " is not from Nashorn module");
         }
 
@@ -59,7 +59,7 @@ public final class Reflector {
     }
 
     public static Object invoke(final Method m, final Object self, final Object...args) {
-        if (m.getDeclaringClass().getModule() != NASHORN_MOD) {
+        if (m.getDeclaringClass().getProtectionDomain() != NASHORN_DOMAIN) {
             throw new RuntimeException(m + " is not from Nashorn module");
         }
 
@@ -75,7 +75,7 @@ public final class Reflector {
     }
 
     public static Object newInstance(final Constructor c, final Object...args) {
-        if (c.getDeclaringClass().getModule() != NASHORN_MOD) {
+        if (c.getDeclaringClass().getProtectionDomain() != NASHORN_DOMAIN) {
             throw new RuntimeException(c + " is not from Nashorn module");
         }
 
@@ -91,7 +91,7 @@ public final class Reflector {
     }
 
     public static Object get(final Field f, final Object self) {
-        if (f.getDeclaringClass().getModule() != NASHORN_MOD) {
+        if (f.getDeclaringClass().getProtectionDomain() != NASHORN_DOMAIN) {
             throw new RuntimeException(f + " is not from Nashorn module");
         }
 

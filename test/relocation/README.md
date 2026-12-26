@@ -15,6 +15,20 @@ ant -k -f test/relocation/build.xml verify
 
 每组的 HTML 和 XML 报告位于 `build/relocation/<组名>/reports/`。下表的数字为 TestNG 方法执行数，不代表断言数量或分支覆盖率。
 
+## Java 8 和插件卸载
+
+在 JDK 21 下打包 Java 8 兼容版。两个插件的输出名均为 `relocated-java8.jar`，可以和主线产物共存。
+
+```sh
+ant -f make/nashorn/build.xml jar-java8
+mvn -f test/relocation/maven/pom.xml -Pjava8 package
+gradle -p test/relocation/gradle shadowJar -Pjava8
+```
+
+切换到目标 JDK 后执行 `ant -k -f test/relocation/build.xml verify`。Ant 在 Java 8 上自动选择兼容包及其私有 Dynalink 服务，在其他版本上选择主线包。在 JDK 8 和 11 上隔离内置引擎，并检查按名称发现的工厂身份。请勿将测试进程的扩展目录或模块限制复制到应用启动参数中。
+
+回收测试保持一个引擎存活，分别释放用过接口回调、重载调用、插件类型数组转换的加载器，还会创建并卸载一份插件私有的 Nashorn。私有引擎使用独立加载器，调用 Java 集合、接口代理、字符串属性和数组转换。最后再次调用存活插件。
+
 ## 首次验证结果
 
 在提交 `0c3f1258` 上，原 JAR 的 TestNG 结果为 353 项、0 失败，Maven 和 Gradle 分别为 353 项、29 失败。三组均有下文记录的两条子线程异常。两组重定位失败的方法完全一致，根因均为找不到 `org.openjdk.nashorn.internal.objects.NativeArray`。

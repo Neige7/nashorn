@@ -5,7 +5,6 @@ import javax.script.Compilable;
 import javax.script.CompiledScript;
 import javax.script.ScriptContext;
 import javax.script.ScriptEngine;
-import javax.script.ScriptEngineManager;
 import javax.script.SimpleScriptContext;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.ThreadParams;
@@ -22,7 +21,7 @@ public class CompiledContexts {
 
     @Setup
     public void prepare() throws Exception {
-        final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        final ScriptEngine engine = Engines.create();
         if (!engine.getFactory().getEngineVersion().equals(System.getProperty("engine.version"))) {
             throw new IllegalStateException("Unexpected engine: " + engine.getFactory().getEngineVersion());
         }

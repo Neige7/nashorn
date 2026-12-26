@@ -57,7 +57,7 @@ public final class BinaryNode extends Expression implements Assignment<Expressio
 
     @Ignore
     private static final Set<TokenType> CAN_OVERFLOW =
-        Set.of(
+        java.util.EnumSet.of(
             TokenType.ADD,
             TokenType.DIV,
             TokenType.MOD,

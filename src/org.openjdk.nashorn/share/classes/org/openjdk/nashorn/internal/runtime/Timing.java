@@ -209,7 +209,7 @@ public final class Timing implements Loggable {
                 final long duration = timings.get(timingName).longValue();
                 final String strDuration = toMillisPrint(duration);
                 len = strDuration.length();
-                sb.append(" ".repeat(Math.max(0, maxValueLength - len)));
+                sb.append(JdkSupport.repeat(' ', Math.max(0, maxValueLength - len)));
 
                 sb.append(strDuration).
                     append(" ms\n");

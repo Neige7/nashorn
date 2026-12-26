@@ -45,23 +45,14 @@ import java.lang.invoke.MethodType;
 import java.lang.invoke.SwitchPoint;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
-import java.lang.module.Configuration;
-import java.lang.module.ModuleDescriptor;
-import java.lang.module.ModuleFinder;
-import java.lang.module.ModuleReader;
-import java.lang.module.ModuleReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.net.MalformedURLException;
 import java.net.URL;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -70,8 +61,6 @@ import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import javax.script.ScriptEngine;
 import jdk.dynalink.DynamicLinker;
 import org.objectweb.asm.ClassReader;
@@ -97,7 +86,6 @@ import org.openjdk.nashorn.internal.runtime.logging.Loggable;
 import org.openjdk.nashorn.internal.runtime.logging.Logger;
 import org.openjdk.nashorn.internal.runtime.options.LoggingOption.LoggerInfo;
 import org.openjdk.nashorn.internal.runtime.options.Options;
-import sun.misc.Unsafe;
 
 /**
  * This class manages the global state of execution. Context is immutable.
@@ -277,9 +265,10 @@ public final class Context {
 
         private static MethodHandle getDefineAnonymousClass() {
             try {
-                final MethodHandle mh = MethodHandles.lookup().findVirtual(Unsafe.class, "defineAnonymousClass",
+                final Class<?> unsafe = Class.forName("sun.misc.Unsafe");
+                final MethodHandle mh = MethodHandles.lookup().findVirtual(unsafe, "defineAnonymousClass",
                     MethodType.methodType(Class.class, Class.class, byte[].class, Object[].class));
-                final Field f = Unsafe.class.getDeclaredField("theUnsafe");
+                final Field f = unsafe.getDeclaredField("theUnsafe");
                 f.setAccessible(true);
                 return mh.bindTo(f.get(null));
             } catch (Exception e) {
@@ -342,15 +331,6 @@ public final class Context {
     // is created, and invalidated forever once the second global is created.
     private final AtomicReference<GlobalConstants> globalConstantsRef = new AtomicReference<>();
     private final SwitchPoint singleGlobal = new SwitchPoint();
-
-    // Are java.sql, java.sql.rowset modules found in the system?
-    static final boolean javaSqlFound, javaSqlRowsetFound;
-
-    static {
-        final ModuleLayer boot = ModuleLayer.boot();
-        javaSqlFound = boot.findModule("java.sql").isPresent();
-        javaSqlRowsetFound = boot.findModule("java.sql.rowset").isPresent();
-    }
 
     /**
      * Get the current global scope
@@ -556,7 +536,7 @@ public final class Context {
         final String modulePath = env._module_path;
         ClassLoader appCl;
         if (!env._compile_only && modulePath != null && !modulePath.isEmpty()) {
-            appCl = createModuleLoader(appLoader, modulePath, env._add_modules);
+            appCl = ModuleSupport.createModuleLoader(appLoader, modulePath, env._add_modules);
         } else {
             appCl = appLoader;
         }
@@ -792,14 +772,8 @@ public final class Context {
         if (srcStr.startsWith(prefix)) {
             final String resource = resourcePath + srcStr.substring(prefix.length());
             // NOTE: scripts in nashorn: scheme are always available and are loaded from nashorn.jar's resources.
-            try {
-                final InputStream resStream = Context.class.getResourceAsStream(resource);
-                if (resStream == null) {
-                    return null;
-                }
-                try (resStream) {
-                    return sourceFor(srcStr, Source.readFully(resStream));
-                }
+            try (InputStream resStream = Context.class.getResourceAsStream(resource)) {
+                return resStream == null ? null : sourceFor(srcStr, Source.readFully(resStream));
             } catch (final IOException exp) {
                 return null;
             }
@@ -1169,51 +1143,6 @@ public final class Context {
         return getContext().dynamicLinker;
     }
 
-    /**
-     * Creates a module layer with one module that is defined to the given class
-     * loader.
-     *
-     * @param parent the parent layer of the new module
-     * @param descriptor the module descriptor for the newly created module
-     * @param loader the class loader of the module
-     * @return the new Module
-     */
-    static Module createModuleTrusted(final ModuleLayer parent, final ModuleDescriptor descriptor, final ClassLoader loader) {
-        final String mn = descriptor.name();
-
-        final ModuleReference mref = new ModuleReference(descriptor, null) {
-            @Override
-            public ModuleReader open() {
-                throw new UnsupportedOperationException();
-            }
-        };
-
-        final ModuleFinder finder = new ModuleFinder() {
-            @Override
-            public Optional<ModuleReference> find(final String name) {
-                if (name.equals(mn)) {
-                    return Optional.of(mref);
-                } else {
-                    return Optional.empty();
-                }
-            }
-            @Override
-            public Set<ModuleReference> findAll() {
-                return Set.of(mref);
-            }
-        };
-
-        final Configuration cf = parent.configuration()
-                .resolve(finder, ModuleFinder.of(), Set.of(mn));
-
-        final ModuleLayer layer = parent.defineModules(cf, name -> loader);
-
-        final Module m = layer.findModule(mn).get();
-        assert m.getLayer() == layer;
-
-        return m;
-    }
-
     static Context getContextTrustedOrNull() {
         final Global global = Context.getGlobal();
         return global == null ? null : getContext(global);
@@ -1581,38 +1510,5 @@ public final class Context {
      */
     public SwitchPoint getBuiltinSwitchPoint(final String name) {
         return builtinSwitchPoints.computeIfAbsent(name, n -> new BuiltinSwitchPoint());
-    }
-
-    private static ClassLoader createModuleLoader(final ClassLoader cl,
-            final String modulePath, final String addModules) {
-        if (addModules == null) {
-            throw new IllegalArgumentException("--module-path specified with no --add-modules");
-        }
-
-        final Path[] paths = Stream.of(modulePath.split(File.pathSeparator))
-            .map(Paths::get)
-            .toArray(Path[]::new);
-        final ModuleFinder mf = ModuleFinder.of(paths);
-        final Set<ModuleReference> mrefs = mf.findAll();
-        if (mrefs.isEmpty()) {
-            throw new RuntimeException("No modules in script --module-path: " + modulePath);
-        }
-
-        final Set<String> rootMods;
-        if (addModules.equals("ALL-MODULE-PATH")) {
-            rootMods = mrefs.stream().
-                map(mr->mr.descriptor().name()).
-                collect(Collectors.toSet());
-        } else {
-            rootMods = Stream.of(addModules.split(",")).
-                map(String::trim).
-                collect(Collectors.toSet());
-        }
-
-        final ModuleLayer boot = ModuleLayer.boot();
-        final Configuration conf = boot.configuration().
-            resolve(mf, ModuleFinder.of(), rootMods);
-        final String firstMod = rootMods.iterator().next();
-        return boot.defineModulesWithOneLoader(conf, cl).findLoader(firstMod);
     }
 }

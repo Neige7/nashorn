@@ -29,7 +29,7 @@
  */
 
 try {
-    new RegExp("()".repeat(0x8001));
+    new RegExp(new Array(0x8002).join("()"));
     fail("Expected exception");
 } catch (e) {
     Assert.assertTrue(e instanceof SyntaxError);

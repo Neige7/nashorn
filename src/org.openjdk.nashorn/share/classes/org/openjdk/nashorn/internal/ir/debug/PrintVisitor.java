@@ -53,6 +53,7 @@ import org.openjdk.nashorn.internal.ir.VarNode;
 import org.openjdk.nashorn.internal.ir.WhileNode;
 import org.openjdk.nashorn.internal.ir.WithNode;
 import org.openjdk.nashorn.internal.ir.visitor.SimpleNodeVisitor;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 
 /**
  * Print out the AST as human readable source code.
@@ -135,7 +136,7 @@ public final class PrintVisitor extends SimpleNodeVisitor {
      * Insert spaces before a statement.
      */
     private void indent() {
-        sb.append(" ".repeat(Math.max(0, indent)));
+        sb.append(JdkSupport.repeat(' ', Math.max(0, indent)));
     }
 
     /*

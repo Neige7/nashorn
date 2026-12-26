@@ -5,7 +5,7 @@
   <version>1</version>
   <properties>
     <!-- 使用 JDK 21 的编译器运行 JMH 注解处理器 -->
-    <maven.compiler.release>21</maven.compiler.release>
+    <maven.compiler.release>8</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
   <dependencies>

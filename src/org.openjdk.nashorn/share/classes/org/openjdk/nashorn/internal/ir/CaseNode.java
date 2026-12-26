@@ -29,6 +29,7 @@ import java.util.List;
 import org.openjdk.nashorn.internal.codegen.Label;
 import org.openjdk.nashorn.internal.ir.annotations.Immutable;
 import org.openjdk.nashorn.internal.ir.visitor.NodeVisitor;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 
 /**
  * IR representation of CASE clause.
@@ -173,6 +174,6 @@ public final class CaseNode extends Node implements JoinPredecessor, Labels, Ter
 
     @Override
     public List<Label> getLabels() {
-        return List.of(entry);
+        return JdkSupport.listOf(entry);
     }
 }

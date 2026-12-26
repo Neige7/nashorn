@@ -34,6 +34,7 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.openjdk.nashorn.internal.objects.Global;
 import org.openjdk.nashorn.internal.runtime.Context;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
 import org.openjdk.nashorn.internal.runtime.ScriptRuntime;
@@ -82,13 +83,14 @@ public final class DebugLogger {
     }
 
     private static Logger instantiateLogger(final String name, final Level level) {
-        final Logger logger = java.util.logging.Logger.getLogger(name);
-        for (final Handler h : logger.getHandlers()) {
-            logger.removeHandler(h);
-        }
-
+        // A VM-wide named logger would retain the last plugin's formatter,
+        // and each new engine would replace the other engines' handlers.
+        final Logger logger = new Logger(name, null) {};
         logger.setLevel(level);
         logger.setUseParentHandlers(false);
+        if (level == Level.OFF) {
+            return logger;
+        }
         final Handler c = new ConsoleHandler();
 
         c.setFormatter(new Formatter() {
@@ -510,7 +512,7 @@ public final class DebugLogger {
      */
     public void log(final Level level, final String str) {
         if (isEnabled && !isQuiet && logger.isLoggable(level)) {
-            logger.log(level, " ".repeat(Math.max(0, indent)) + str);
+            logger.log(level, JdkSupport.repeat(' ', Math.max(0, indent)) + str);
         }
     }
 

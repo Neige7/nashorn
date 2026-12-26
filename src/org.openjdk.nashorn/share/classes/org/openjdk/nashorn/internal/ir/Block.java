@@ -35,6 +35,7 @@ import java.util.Map;
 import org.openjdk.nashorn.internal.codegen.Label;
 import org.openjdk.nashorn.internal.ir.annotations.Immutable;
 import org.openjdk.nashorn.internal.ir.visitor.NodeVisitor;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 
 /**
  * IR representation for a list of statements.
@@ -119,7 +120,7 @@ public class Block extends Node implements BreakableNode, Terminal, Flags<Block>
     public Block(final long token, final int finish, final int flags, final Statement... statements) {
         super(token, finish);
 
-        this.statements = List.of(statements);
+        this.statements = JdkSupport.listOf(statements);
         this.symbols    = new LinkedHashMap<>();
         this.entryLabel = new Label("block_entry");
         this.breakLabel = new Label("block_break");
@@ -246,7 +247,7 @@ public class Block extends Node implements BreakableNode, Terminal, Flags<Block>
      * @return symbol iterator
      */
     public List<Symbol> getSymbols() {
-        return symbols.isEmpty() ? List.of() : List.copyOf(symbols.values());
+        return symbols.isEmpty() ? JdkSupport.listOf() : JdkSupport.copyOf(symbols.values());
     }
 
     /**
@@ -501,7 +502,7 @@ public class Block extends Node implements BreakableNode, Terminal, Flags<Block>
 
     @Override
     public List<Label> getLabels() {
-        return List.of(entryLabel, breakLabel);
+        return JdkSupport.listOf(entryLabel, breakLabel);
     }
 
     @Override

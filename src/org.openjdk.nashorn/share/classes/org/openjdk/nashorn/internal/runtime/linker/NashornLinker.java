@@ -42,10 +42,10 @@ import jdk.dynalink.CallSiteDescriptor;
 import jdk.dynalink.SecureLookupSupplier;
 import jdk.dynalink.linker.ConversionComparator;
 import jdk.dynalink.linker.GuardedInvocation;
+import jdk.dynalink.linker.GuardingDynamicLinker;
 import jdk.dynalink.linker.GuardingTypeConverterFactory;
 import jdk.dynalink.linker.LinkRequest;
 import jdk.dynalink.linker.LinkerServices;
-import jdk.dynalink.linker.TypeBasedGuardingDynamicLinker;
 import jdk.dynalink.linker.support.Guards;
 import jdk.dynalink.linker.support.Lookup;
 import org.openjdk.nashorn.api.scripting.JSObject;
@@ -53,6 +53,7 @@ import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.openjdk.nashorn.api.scripting.ScriptUtils;
 import org.openjdk.nashorn.internal.codegen.CompilerConstants.Call;
 import org.openjdk.nashorn.internal.objects.NativeArray;
+import org.openjdk.nashorn.internal.runtime.ClassCache;
 import org.openjdk.nashorn.internal.runtime.JSType;
 import org.openjdk.nashorn.internal.runtime.ListAdapter;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
@@ -63,8 +64,8 @@ import org.openjdk.nashorn.internal.runtime.Undefined;
  * This is the main dynamic linker for Nashorn. It is used for linking all {@link ScriptObject} and its subclasses (this
  * includes {@link ScriptFunction} and its subclasses) as well as {@link Undefined}.
  */
-final class NashornLinker implements TypeBasedGuardingDynamicLinker, GuardingTypeConverterFactory, ConversionComparator {
-    private static final ClassValue<MethodHandle> ARRAY_CONVERTERS = new ClassValue<>() {
+final class NashornLinker implements GuardingDynamicLinker, GuardingTypeConverterFactory, ConversionComparator {
+    private static final ClassCache<MethodHandle> ARRAY_CONVERTERS = new ClassCache<MethodHandle>() {
         @Override
         protected MethodHandle computeValue(final Class<?> type) {
             return createArrayConverter(type);
@@ -74,11 +75,6 @@ final class NashornLinker implements TypeBasedGuardingDynamicLinker, GuardingTyp
     /**
      * Returns true if {@code ScriptObject} is assignable from {@code type}, or it is {@code Undefined}.
      */
-    @Override
-    public boolean canLinkType(final Class<?> type) {
-        return canLinkTypeStatic(type);
-    }
-
     static boolean canLinkTypeStatic(final Class<?> type) {
         return ScriptObject.class.isAssignableFrom(type) || Undefined.class == type;
     }
@@ -98,7 +94,7 @@ final class NashornLinker implements TypeBasedGuardingDynamicLinker, GuardingTyp
         } else if (self instanceof Undefined) {
             inv = Undefined.lookup(desc);
         } else {
-            throw new AssertionError(self.getClass().getName()); // Should never reach here.
+            return null;
         }
 
         return inv;
@@ -110,6 +106,10 @@ final class NashornLinker implements TypeBasedGuardingDynamicLinker, GuardingTyp
         GuardedInvocation gi = convertToTypeNoCast(sourceType, targetType, lookupSupplier);
         if(gi == null) {
             gi = getSamTypeConverter(sourceType, targetType, lookupSupplier);
+        } else if (Bootstrap.PRIVATE_ENGINE && ClassCache.isHostClass(sourceType) && ClassCache.isHostClass(targetType)) {
+            // Mark a plugin-specific conversion between two host classes as
+            // lookup-dependent. JDK Dynalink would cache it on a host class.
+            lookupSupplier.get();
         }
         return gi == null ? null : Bootstrap.adaptConverter(gi, MH.type(targetType, sourceType));
     }

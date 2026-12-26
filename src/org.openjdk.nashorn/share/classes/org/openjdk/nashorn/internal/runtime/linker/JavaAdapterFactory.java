@@ -42,8 +42,10 @@ import jdk.dynalink.CallSiteDescriptor;
 import jdk.dynalink.StandardOperation;
 import jdk.dynalink.beans.StaticClass;
 import jdk.dynalink.linker.support.SimpleLinkRequest;
+import org.openjdk.nashorn.internal.runtime.ClassCache;
 import org.openjdk.nashorn.internal.runtime.ECMAErrors;
 import org.openjdk.nashorn.internal.runtime.ECMAException;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
 
@@ -94,14 +96,14 @@ public final class JavaAdapterFactory {
     /**
      * A mapping from an original Class object to AdapterInfo representing the adapter for the class it represents.
      */
-    private static final ClassValue<Map<List<Class<?>>, AdapterInfo>> ADAPTER_INFO_MAPS = new ClassValue<>() {
+    private static final ClassCache<Map<List<Class<?>>, AdapterInfo>> ADAPTER_INFO_MAPS = new ClassCache<Map<List<Class<?>>, AdapterInfo>>() {
         @Override
         protected Map<List<Class<?>>, AdapterInfo> computeValue(final Class<?> type) {
             return new ConcurrentHashMap<>();
         }
     };
 
-    private static final ClassValue<Boolean> AUTO_CONVERTIBLE_FROM_FUNCTION = new ClassValue<>() {
+    private static final ClassValue<Boolean> AUTO_CONVERTIBLE_FROM_FUNCTION = new ClassValue<Boolean>() {
         @Override
         protected Boolean computeValue(final Class<?> type) {
             try {
@@ -197,7 +199,7 @@ public final class JavaAdapterFactory {
         final ClassAndLoader definingClassAndLoader = ClassAndLoader.getDefiningClassAndLoader(types);
 
         final Map<List<Class<?>>, AdapterInfo> adapterInfoMap = ADAPTER_INFO_MAPS.get(definingClassAndLoader.getRepresentativeClass());
-        return adapterInfoMap.computeIfAbsent(List.of(types), t -> createAdapterInfo(t, definingClassAndLoader));
+        return adapterInfoMap.computeIfAbsent(JdkSupport.listOf(types), t -> createAdapterInfo(t, definingClassAndLoader));
     }
 
    /**

@@ -771,9 +771,9 @@ public final class Source implements Loggable {
         final char[]        arr = new char[BUF_SIZE];
         final StringBuilder sb  = new StringBuilder();
 
-        try (reader) {
+        try (Reader input = reader) {
             int numChars;
-            while ((numChars = reader.read(arr, 0, arr.length)) > 0) {
+            while ((numChars = input.read(arr, 0, arr.length)) > 0) {
                 sb.append(arr, 0, numChars);
             }
         }
@@ -948,10 +948,10 @@ public final class Source implements Loggable {
 
     static byte[] readBytes(final InputStream is) throws IOException {
         final byte[] arr = new byte[BUF_SIZE];
-        try (is) {
+        try (InputStream input = is) {
             try (ByteArrayOutputStream buf = new ByteArrayOutputStream()) {
                 int numBytes;
-                while ((numBytes = is.read(arr, 0, arr.length)) > 0) {
+                while ((numBytes = input.read(arr, 0, arr.length)) > 0) {
                     buf.write(arr, 0, numBytes);
                 }
                 return buf.toByteArray();

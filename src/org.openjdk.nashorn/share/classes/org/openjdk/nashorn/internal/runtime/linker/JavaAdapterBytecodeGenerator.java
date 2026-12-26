@@ -68,6 +68,7 @@ import org.objectweb.asm.commons.InstructionAdapter;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.openjdk.nashorn.api.scripting.ScriptUtils;
 import org.openjdk.nashorn.internal.codegen.CompilerConstants.Call;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
 
@@ -1167,7 +1168,7 @@ final class JavaAdapterBytecodeGenerator {
      */
     private static Collection<MethodInfo> getExcludedMethods() {
         try {
-            return List.of(
+            return JdkSupport.listOf(
                     new MethodInfo(Object.class, "finalize"),
                     new MethodInfo(Object.class, "clone"));
         } catch (final NoSuchMethodException e) {
@@ -1201,7 +1202,8 @@ final class JavaAdapterBytecodeGenerator {
 
     private static boolean isCallerSensitive(final Executable e) {
         for (final Annotation ann: e.getAnnotations()) {
-            if (CALLER_SENSITIVE_CLASS_NAME.equals(ann.annotationType().getName())) {
+            final String name = ann.annotationType().getName();
+            if (CALLER_SENSITIVE_CLASS_NAME.equals(name) || "sun.reflect.CallerSensitive".equals(name)) {
                 return true;
             }
         }

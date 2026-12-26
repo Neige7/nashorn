@@ -38,6 +38,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -393,7 +394,7 @@ public class ScriptEngineTest {
     @Test
     public void mapListAndReadOnlyViews() throws ScriptException {
         final ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
-        final List<String> items = new ArrayList<>(List.of("one", "two"));
+        final List<String> items = new ArrayList<>(Arrays.asList("one", "two"));
         final Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", items);
         data.put("size", "key");
@@ -404,7 +405,7 @@ public class ScriptEngineTest {
         assertEquals(engine.eval("data.size()"), data.size());
         assertEquals(engine.eval("data.containsKey('empty') && data.get('empty') === null && !data.containsKey('missing')"), true);
         engine.eval("data.items[0] = 'changed'; data.items.add('three'); data.put('last', data.items[2])");
-        assertEquals(items, List.of("changed", "two", "three"));
+        assertEquals(items, Arrays.asList("changed", "two", "three"));
         assertEquals(data.get("last"), "three");
         items.set(1, "java");
         assertEquals(engine.eval("view[1]"), "java");
@@ -412,7 +413,7 @@ public class ScriptEngineTest {
             engine.eval("view.add('forbidden')");
             fail("Expected an unmodifiable list");
         } catch (final UnsupportedOperationException expected) {
-            assertEquals(items, List.of("changed", "java", "three"));
+            assertEquals(items, Arrays.asList("changed", "java", "three"));
         }
     }
 
@@ -426,7 +427,7 @@ public class ScriptEngineTest {
         assertEquals(engine.eval("set.add('second')"), true);
         assertEquals(engine.eval("var copy = Java.from(set); copy.join()"), "first,second");
         engine.eval("copy[0] = 'local'; set.remove('second')");
-        assertEquals(set, Set.of("first"));
+        assertEquals(set, Collections.singleton("first"));
         assertEquals(engine.eval("copy.join()"), "local,second");
         assertEquals(engine.eval("try { Java.to(copy, 'java.util.Set'); false } catch (err) { err instanceof TypeError }"), true);
     }

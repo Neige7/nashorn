@@ -541,7 +541,7 @@ public final class PropertyHashMap implements Map <Object, Property> {
 
     @Override
     public Collection<Property> values() {
-        return List.of(getProperties());
+        return JdkSupport.listOf(getProperties());
     }
 
     @Override

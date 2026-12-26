@@ -370,10 +370,8 @@ abstract class CompilationPhase {
                 @Override
                 CompileUnit getReplacement(final CompileUnit oldUnit) {
                     final CompileUnit existing = unitMap.get(oldUnit);
-                    return Objects.requireNonNullElseGet(
-                        existing,
-                        () -> createCompileUnit(oldUnit, unitSet, unitMap, compiler, phases)
-                    );
+                    return existing != null ? existing : Objects.requireNonNull(
+                            createCompileUnit(oldUnit, unitSet, unitMap, compiler, phases));
                 }
 
                 @Override

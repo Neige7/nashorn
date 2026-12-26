@@ -32,10 +32,10 @@ import java.lang.invoke.MethodHandles;
 import java.util.function.Supplier;
 import jdk.dynalink.linker.ConversionComparator;
 import jdk.dynalink.linker.GuardedInvocation;
+import jdk.dynalink.linker.GuardingDynamicLinker;
 import jdk.dynalink.linker.GuardingTypeConverterFactory;
 import jdk.dynalink.linker.LinkRequest;
 import jdk.dynalink.linker.LinkerServices;
-import jdk.dynalink.linker.TypeBasedGuardingDynamicLinker;
 import jdk.dynalink.linker.support.TypeUtilities;
 import org.openjdk.nashorn.internal.objects.Global;
 import org.openjdk.nashorn.internal.runtime.ConsString;
@@ -48,14 +48,9 @@ import org.openjdk.nashorn.internal.runtime.Symbol;
  * engines. It is used for treatment of strings, boolean, and numbers as JavaScript primitives. Also provides ECMAScript
  * primitive type conversions for these types when linking to Java methods.
  */
-final class NashornPrimitiveLinker implements TypeBasedGuardingDynamicLinker, GuardingTypeConverterFactory, ConversionComparator {
+final class NashornPrimitiveLinker implements GuardingDynamicLinker, GuardingTypeConverterFactory, ConversionComparator {
     private static final GuardedInvocation VOID_TO_OBJECT =
             new GuardedInvocation(MethodHandles.constant(Object.class, ScriptRuntime.UNDEFINED));
-
-    @Override
-    public boolean canLinkType(final Class<?> type) {
-        return canLinkTypeStatic(type);
-    }
 
     static boolean canLinkTypeStatic(final Class<?> type) {
         return type == String.class || type == Boolean.class || type == ConsString.class || type == Integer.class
@@ -66,6 +61,9 @@ final class NashornPrimitiveLinker implements TypeBasedGuardingDynamicLinker, Gu
     @Override
     public GuardedInvocation getGuardedInvocation(final LinkRequest request, final LinkerServices linkerServices) {
         final Object self = request.getReceiver();
+        if (self == null || !canLinkTypeStatic(self.getClass())) {
+            return null;
+        }
         return Bootstrap.asTypeSafeReturn(Global.primitiveLookup(request, self), linkerServices, request.getCallSiteDescriptor());
     }
 

@@ -29,7 +29,7 @@
  */
 
 // Thread.getContextClassLoader stopped being caller-sensitive in JDK 24.
-var callerSensitive = java.lang.Runtime.version().feature() < 24;
+var callerSensitive = Number(java.lang.System.getProperty("java.specification.version")) < 24;
 var overrideCalled = false;
 
 var T = Java.extend(java.lang.Thread, {

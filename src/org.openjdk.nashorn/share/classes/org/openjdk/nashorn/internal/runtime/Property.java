@@ -605,7 +605,7 @@ public abstract class Property implements Serializable {
     }
 
     private static String indent(final String str, final int indent) {
-        return str + " ".repeat(Math.max(0, indent - str.length()));
+        return str + JdkSupport.repeat(' ', Math.max(0, indent - str.length()));
      }
 
     @Override

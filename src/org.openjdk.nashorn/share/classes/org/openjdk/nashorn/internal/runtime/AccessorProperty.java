@@ -66,7 +66,7 @@ public class AccessorProperty extends Property {
      * these are the most frequently retrieved ones, and lookup of method handle natives only registers in the profiler
      * for them.
      */
-    private static final ClassValue<Accessors> GETTERS_SETTERS = new ClassValue<>() {
+    private static final ClassValue<Accessors> GETTERS_SETTERS = new ClassValue<Accessors>() {
         @Override
         protected Accessors computeValue(final Class<?> structure) {
             return new Accessors(structure);

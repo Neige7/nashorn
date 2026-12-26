@@ -26,11 +26,7 @@
 package org.openjdk.nashorn.internal.runtime;
 
 import java.io.File;
-import java.io.InputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -39,54 +35,9 @@ import java.util.Arrays;
 /**
  * Superclass for Nashorn class loader classes.
  */
-abstract class NashornLoader extends ClassLoader {
-    protected static final String RUNTIME_PKG = "org.openjdk.nashorn.internal.runtime";
-    protected static final String SCRIPTS_PKG = "org.openjdk.nashorn.internal.scripts";
-
-    static final Module NASHORN_MODULE = Context.class.getModule();
-
-    private static final String MODULE_MANIPULATOR_NAME = SCRIPTS_PKG + ".ModuleGraphManipulator";
-    private static final byte[] MODULE_MANIPULATOR_BYTES = readModuleManipulatorBytes();
-
-    // addExport Method object on ModuleGraphManipulator
-    // class loaded by this loader
-    private Method addModuleExport;
-
+abstract class NashornLoader extends ModuleSupport {
     NashornLoader(final ClassLoader parent) {
         super(parent);
-    }
-
-    void loadModuleManipulator() {
-        try {
-            final Class<?> clazz = defineClass(MODULE_MANIPULATOR_NAME,
-                MODULE_MANIPULATOR_BYTES, 0, MODULE_MANIPULATOR_BYTES.length);
-            // force class initialization so that <clinit> runs!
-            Class.forName(MODULE_MANIPULATOR_NAME, true, this);
-            addModuleExport = clazz.getDeclaredMethod("addExport", Module.class);
-            addModuleExport.setAccessible(true);
-        } catch (final RuntimeException e) {
-            throw e;
-        } catch (final Exception ex) {
-            throw new RuntimeException(ex);
-        }
-    }
-
-    final void addModuleExport(final Module to) {
-        try {
-            addModuleExport.invoke(null, to);
-        } catch (final IllegalAccessException |
-                IllegalArgumentException |
-                InvocationTargetException ex) {
-            throw new RuntimeException(ex);
-        }
-    }
-
-    static boolean isInNamedModule() {
-        // True if Nashorn is loaded as a JPMS module (typically, added to
-        // --module-path); false if it is loaded through classpath into an
-        // unnamed module. There are modular execution aspects that need to
-        // be taken care of when Nashorn is used as a JPMS module.
-        return NASHORN_MODULE.isNamed();
     }
 
     /**
@@ -141,15 +92,6 @@ abstract class NashornLoader extends ClassLoader {
             return new URL("file", "", name);
         } catch (final MalformedURLException e) {
             throw new IllegalArgumentException("file");
-        }
-    }
-
-    private static byte[] readModuleManipulatorBytes() {
-        final String res = "/"+ MODULE_MANIPULATOR_NAME.replace('.', '/') + ".class";
-        try (InputStream in = NashornLoader.class.getResourceAsStream(res)) {
-            return in.readAllBytes();
-        } catch (final IOException exp) {
-            throw new UncheckedIOException(exp);
         }
     }
 }

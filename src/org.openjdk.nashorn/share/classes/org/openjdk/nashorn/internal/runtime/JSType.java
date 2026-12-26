@@ -193,7 +193,7 @@ public enum JSType {
      * The list of available accessor types in width order. This order is used for type guesses narrow{@literal ->} wide
      *  in the dual--fields world
      */
-    private static final List<Type> ACCESSOR_TYPES = List.of(Type.INT, Type.NUMBER, Type.OBJECT);
+    private static final List<Type> ACCESSOR_TYPES = JdkSupport.listOf(Type.INT, Type.NUMBER, Type.OBJECT);
 
     /** table index for undefined type - hard coded so it can be used in switches at compile time */
     public static final int TYPE_UNDEFINED_INDEX = -1;
@@ -205,7 +205,7 @@ public enum JSType {
     public static final int TYPE_OBJECT_INDEX = 2; //getAccessorTypeIndex(Object.class);
 
     /** object conversion quickies with JS semantics - used for return value and parameter filter */
-    public static final List<MethodHandle> CONVERT_OBJECT = List.of(
+    public static final List<MethodHandle> CONVERT_OBJECT = JdkSupport.listOf(
         JSType.TO_INT32.methodHandle(),
         JSType.TO_NUMBER.methodHandle()
     );
@@ -214,7 +214,7 @@ public enum JSType {
      * object conversion quickies with JS semantics - used for return value and parameter filter, optimistic
      * throws exception upon incompatible type (asking for a narrower one than the storage)
      */
-    public static final List<MethodHandle> CONVERT_OBJECT_OPTIMISTIC = List.of(
+    public static final List<MethodHandle> CONVERT_OBJECT_OPTIMISTIC = JdkSupport.listOf(
         JSType.TO_INT32_OPTIMISTIC.methodHandle(),
         JSType.TO_NUMBER_OPTIMISTIC.methodHandle()
     );
@@ -234,7 +234,7 @@ public enum JSType {
      * Method handles for getters that return undefined coerced
      * to the appropriate type
      */
-    public static final List<MethodHandle> GET_UNDEFINED = List.of(
+    public static final List<MethodHandle> GET_UNDEFINED = JdkSupport.listOf(
         MH.constant(int.class, UNDEFINED_INT),
         MH.constant(double.class, UNDEFINED_DOUBLE),
         MH.constant(Object.class, Undefined.getUndefined())

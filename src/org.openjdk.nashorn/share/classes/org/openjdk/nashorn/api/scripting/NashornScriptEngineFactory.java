@@ -31,6 +31,7 @@ import javax.script.ScriptEngine;
 import javax.script.ScriptEngineFactory;
 import org.openjdk.nashorn.internal.parser.JSONParser;
 import org.openjdk.nashorn.internal.runtime.Context;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.Version;
 
 /**
@@ -228,28 +229,27 @@ public final class NashornScriptEngineFactory implements ScriptEngineFactory {
 
     // -- Internals only below this point
 
-    private static final List<String> names = List.of(
+    private static final List<String> names = JdkSupport.listOf(
         "nashorn", "Nashorn",
         "js", "JS",
         "JavaScript", "javascript",
         "ECMAScript", "ecmascript"
     );
 
-    private static final List<String> mimeTypes = List.of(
+    private static final List<String> mimeTypes = JdkSupport.listOf(
         "application/javascript",
         "application/ecmascript",
         "text/javascript",
         "text/ecmascript"
     );
 
-    private static final List<String> extensions = List.of("js");
+    private static final List<String> extensions = JdkSupport.listOf("js");
 
     private static ClassLoader getAppClassLoader() {
         // Revisit: script engine implementation needs the capability to
         // find the class loader of the context in which the script engine
         // is running so that classes will be found and loaded properly
-        return Objects.requireNonNullElseGet(
-            Thread.currentThread().getContextClassLoader(),
-            NashornScriptEngineFactory.class::getClassLoader);
+        final ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        return loader != null ? loader : Objects.requireNonNull(NashornScriptEngineFactory.class.getClassLoader());
     }
 }

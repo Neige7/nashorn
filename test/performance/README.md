@@ -14,6 +14,17 @@
 
 [JavaImporter、importPackage 和 importClass 的重复执行与回调开销](results/imports.md)
 
+[Java 8 兼容构建和插件回收修复的跨 JDK 对照](results/java8.md)
+
+基准工具仍用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表，不依赖当前模块图。与历史结果对照时请用相同版本的基准重新测量两方。
+
+在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar-java8` 后，切换至 JDK 8，可用下面的命令比较默认模式与固定类路径模式。快照构建也可在快照目录执行 `jar-java8` 后给提交哈希追加 `-java8`。
+
+```sh
+python test/performance/measure.py working-java8 working-java8+cache-import-misses '^bench[.]ImportBenchmark[.].+'
+python test/performance/summary.py build/perf/import-java8.csv working-java8 working-java8+cache-import-misses
+```
+
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
 
 ## 复跑

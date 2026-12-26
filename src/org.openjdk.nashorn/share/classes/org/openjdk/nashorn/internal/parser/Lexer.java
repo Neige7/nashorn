@@ -58,6 +58,7 @@ import org.openjdk.nashorn.internal.runtime.ECMAErrors;
 import org.openjdk.nashorn.internal.runtime.ErrorManager;
 import org.openjdk.nashorn.internal.runtime.JSErrorType;
 import org.openjdk.nashorn.internal.runtime.JSType;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.ParserException;
 import org.openjdk.nashorn.internal.runtime.Source;
 import org.openjdk.nashorn.internal.runtime.options.Options;
@@ -157,7 +158,7 @@ public class Lexer extends Scanner {
         sb.append("\\u");
 
         final String hex = Integer.toHexString(ch);
-        sb.append("0".repeat(4 - hex.length()));
+        sb.append(JdkSupport.repeat('0', 4 - hex.length()));
         sb.append(hex);
 
         return sb.toString();

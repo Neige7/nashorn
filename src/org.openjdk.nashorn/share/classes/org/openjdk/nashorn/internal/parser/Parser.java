@@ -141,6 +141,7 @@ import org.openjdk.nashorn.internal.ir.visitor.NodeVisitor;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.ErrorManager;
 import org.openjdk.nashorn.internal.runtime.JSErrorType;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.ParserException;
 import org.openjdk.nashorn.internal.runtime.RecompilableScriptFunctionData;
 import org.openjdk.nashorn.internal.runtime.ScriptEnvironment;
@@ -3712,7 +3713,7 @@ public class Parser extends AbstractParser implements Loggable {
     }
 
     private static <T> List<T> optimizeList(final ArrayList<T> list) {
-        return List.copyOf(list);
+        return JdkSupport.copyOf(list);
     }
 
     /**
@@ -4323,7 +4324,7 @@ public class Parser extends AbstractParser implements Loggable {
         }
         final ArrayList<Expression> args = new ArrayList<>();
         args.add(lhs);
-        args.add(Objects.requireNonNullElseGet(rhs, () -> LiteralNode.newInstance(lhs.getToken(), lhs.getFinish())));
+        args.add(rhs != null ? rhs : LiteralNode.newInstance(lhs.getToken(), lhs.getFinish()));
         args.add(LiteralNode.newInstance(lhs.getToken(), lhs.getFinish(), lhs.toString()));
         return new RuntimeNode(lhs.getToken(), lhs.getFinish(), RuntimeNode.Request.REFERENCE_ERROR, args);
     }
@@ -4775,7 +4776,7 @@ public class Parser extends AbstractParser implements Loggable {
             // we might have flagged has-eval in the parent function during parsing the parameter list,
             // if the parameter list contains eval; must tag arrow function as has-eval.
             for (final Statement st : parameterBlock.getStatements()) {
-                st.accept(new NodeVisitor<>(new LexicalContext()) {
+                st.accept(new NodeVisitor<LexicalContext>(new LexicalContext()) {
                     @Override
                     public boolean enterCallNode(final CallNode callNode) {
                         if (callNode.getFunction() instanceof IdentNode && ((IdentNode) callNode.getFunction()).getName().equals("eval")) {

@@ -170,7 +170,7 @@ public final class OptimisticTypesPersistence {
                 scheduleCleanup();
             }
             try (final FileOutputStream out = new FileOutputStream(file)) {
-                final var lock = out.getChannel().lock();
+                final java.nio.channels.FileLock lock = out.getChannel().lock();
                 try {
                     final DataOutputStream dout = new DataOutputStream(new BufferedOutputStream(out));
                     Type.writeTypeMap(optimisticTypes, dout);

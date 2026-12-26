@@ -27,6 +27,7 @@ package org.openjdk.nashorn.internal.ir;
 
 import java.util.List;
 import org.openjdk.nashorn.internal.codegen.Label;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 
 /**
  * A loop node, for example a while node, do while node or for node
@@ -128,7 +129,7 @@ public abstract class LoopNode extends BreakableStatement {
 
     @Override
     public List<Label> getLabels() {
-        return List.of(breakLabel, continueLabel);
+        return JdkSupport.listOf(breakLabel, continueLabel);
     }
 
     @Override

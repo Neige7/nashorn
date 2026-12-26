@@ -248,9 +248,9 @@ public final class NativeObject {
         } else if (obj instanceof ScriptObjectMirror) {
             return new NativeArray(((ScriptObjectMirror)obj).getOwnKeys(true));
         }
-        final var global = Global.instance();
+        final Global global = Global.instance();
         if (global.isES6()) {
-            final var obj2 = JSType.toScriptObject(global, obj);
+            final Object obj2 = JSType.toScriptObject(global, obj);
             if (obj2 instanceof ScriptObject) {
                 return new NativeArray(((ScriptObject)obj2).getOwnKeys(true));
             }
@@ -268,7 +268,7 @@ public final class NativeObject {
      */
     @Function(attributes = Attribute.NOT_ENUMERABLE, where = Where.CONSTRUCTOR)
     public static ScriptObject getOwnPropertySymbols(final Object self, final Object obj) {
-        final var obj2 = JSType.toScriptObject(obj);
+        final Object obj2 = JSType.toScriptObject(obj);
         if (obj2 instanceof ScriptObject) {
             return new NativeArray(((ScriptObject)obj2).getOwnSymbols(true));
         }

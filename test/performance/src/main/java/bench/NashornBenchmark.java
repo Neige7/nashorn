@@ -7,7 +7,6 @@ import java.util.stream.IntStream;
 import javax.script.Compilable;
 import javax.script.CompiledScript;
 import javax.script.ScriptEngine;
-import javax.script.ScriptEngineManager;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.BenchmarkParams;
 
@@ -34,7 +33,7 @@ public class NashornBenchmark {
     @Setup
     @SuppressWarnings("unchecked")
     public void prepare(BenchmarkParams params) throws Exception {
-        ScriptEngine engine = new ScriptEngineManager().getEngineByName("nashorn");
+        ScriptEngine engine = Engines.create();
         if (!engine.getFactory().getEngineVersion().equals(System.getProperty("engine.version"))) {
             throw new IllegalStateException("Unexpected engine: " + engine.getFactory().getEngineVersion());
         }
@@ -42,41 +41,43 @@ public class NashornBenchmark {
         engine.put("seed", 10);
         String name = params.getBenchmark().substring(params.getBenchmark().lastIndexOf('.') + 1);
         switch (name) {
-            case "compileUnique", "compileCached", "evalCompiled" -> {
+            case "compileUnique":
+            case "compileCached":
+            case "evalCompiled":
                 script = compiler.compile(SOURCE);
                 check(33);
-            }
-            case "javaCall" -> {
+                break;
+            case "javaCall":
                 engine.put("host", new Host());
                 script = compiler.compile(loop("sum=host.add(sum,i);"));
                 check(BATCH * (BATCH - 1) / 2);
-            }
-            case "objectLiteral" -> {
+                break;
+            case "objectLiteral":
                 // Keep each object reachable so that the JVM cannot eliminate the allocations.
                 engine.eval("var out = new Array(" + BATCH + ")");
                 script = compiler.compile(loop("out[i]={id:i,active:true}; sum+=out[i].id;"));
                 check(BATCH * (BATCH - 1) / 2);
-            }
-            case "primitiveGetter" -> {
+                break;
+            case "primitiveGetter":
                 engine.eval("Object.defineProperty(String.prototype,'score',{get:function(){return 3}})");
                 script = compiler.compile(loop("sum+='x'.score;"));
                 check(3 * BATCH);
-            }
-            case "primitiveMissing" -> {
+                break;
+            case "primitiveMissing":
                 script = compiler.compile(loop("if ('x'.score === undefined) sum+=i;"));
                 check(BATCH * (BATCH - 1) / 2);
-            }
-            case "primitiveJavaMember" -> {
+                break;
+            case "primitiveJavaMember":
                 script = compiler.compile(loop("sum+='x'.hashCode();"));
                 check(120 * BATCH);
-            }
-            case "listRemove" -> {
+                break;
+            case "listRemove":
                 list = (List<Object>)engine.eval("Java.to([1,2,3,4], 'java.util.List')");
                 if (!listRemove().equals(4) || list.size() != 4) {
                     throw new AssertionError();
                 }
-            }
-            default -> {
+                break;
+            default:
                 int length = name.endsWith("4096") ? 4096 : 256;
                 int[] expected = IntStream.range(0, length).toArray();
                 engine.put("source", expected.clone());
@@ -101,7 +102,7 @@ public class NashornBenchmark {
                         throw new AssertionError("Incorrect result: " + name);
                     }
                 }
-            }
+                break;
         }
     }
 

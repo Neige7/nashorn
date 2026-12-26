@@ -37,6 +37,12 @@ import org.openjdk.nashorn.internal.lookup.Lookup;
  */
 public abstract class TypedArrayData<T extends Buffer> extends ContinuousArrayData {
 
+    // Java 8's position and limit return Buffer, losing the concrete slice type.
+    protected static <B extends Buffer> B range(final B buffer, final int start, final int end) {
+        buffer.position(start).limit(end);
+        return buffer;
+    }
+
     /** wrapped native buffer */
     protected final T nb;
 

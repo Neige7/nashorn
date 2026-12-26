@@ -21,12 +21,17 @@ if footprint:
 for index, revision in enumerate(revisions + revisions[::-1], 1):
     source = revision.removesuffix("+cache-import-misses")
     options = ["-Dnashorn.args=--cache-import-misses"] if source != revision else []
+    java8 = source.endswith("-java8")
+    source = source.removesuffix("-java8")
     snapshot = root if source == "working" else work / source
     engine = snapshot / "build/nashorn"
+    jar = engine / ("java8/dist/nashorn-java8.jar" if java8 else "dist/nashorn.jar")
+    if not jar.is_file():
+        raise FileNotFoundError(jar)
     properties = (snapshot / "make/nashorn/project.properties").read_text(encoding="utf-8")
     version = next(line.split("=")[1] for line in properties.splitlines() if line.startswith("nashorn.version="))
     cp = os.pathsep.join(map(str, [work / "harness/classes", work / "harness/dependency/*",
-                                  engine / "dist/nashorn.jar", engine / "dependencies/9.11.1/*"]))
+                                  jar, engine / "dependencies/9.11.1/*"]))
     if footprint:
         result = subprocess.check_output([java, *options, "-Xms512m", "-Xmx512m", "-XX:+UseG1GC",
                                           "-cp", cp, "bench.CompiledFootprint"], text=True)

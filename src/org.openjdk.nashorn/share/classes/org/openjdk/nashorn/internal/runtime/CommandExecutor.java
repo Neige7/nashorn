@@ -41,7 +41,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static org.openjdk.nashorn.internal.runtime.CommandExecutor.RedirectType.*;
@@ -628,9 +627,8 @@ class CommandExecutor {
             // If inputStream other than System.in is provided.
             // Pipe inputStream to first process output stream.
             // Otherwise assume an input string has been provided.
-            piperThreads.add(new Piper(Objects
-                .requireNonNullElseGet(inputStream, () -> new ByteArrayInputStream(inputString
-                    .getBytes())), firstProcess.getOutputStream()).start());
+            piperThreads.add(new Piper(inputStream != null ? inputStream : new ByteArrayInputStream(inputString.getBytes()),
+                    firstProcess.getOutputStream()).start());
         }
 
         // If output is not redirected.

@@ -25,9 +25,15 @@
 
 <project name="nashorn" default="test" basedir="../..">
   <import file="build-nasgen.xml"/>
+  <import file="build-java8.xml"/>
   <import file="code_coverage.xml"/>
 
   <target name="load-properties">
+    <!-- JDK 11 同时提供内置 Nashorn，限制测试 JVM 的可见模块以验证本仓库的引擎 -->
+    <condition property="run.test.jvmargs.external"
+               value="--limit-modules java.se,jdk.dynalink,jdk.unsupported,jdk.internal.ed,jdk.internal.le,jdk.management,org.openjdk.nashorn,org.openjdk.nashorn.shell">
+      <equals arg1="${ant.java.version}" arg2="11"/>
+    </condition>
     <!-- set default values to run.test.jvmargs.external property -->
     <condition property="run.test.jvmargs.external" value="">
      <not><isset property="run.test.jvmargs.external"/></not>
@@ -302,7 +308,7 @@
            debug="${javac.debug}"
            encoding="${javac.encoding}"
            includeantruntime="false" fork="true">
-        <compilerarg line="--module-path ${deps.dir}:${dist.dir.resolved}"/>
+        <compilerarg line="--module-path ${deps.dir}${path.separator}${dist.dir.resolved}"/>
         <compilerarg line="--add-modules org.openjdk.nashorn"/>
         <compilerarg value="-Xlint:unchecked"/>
         <compilerarg value="-Xlint:deprecation"/>

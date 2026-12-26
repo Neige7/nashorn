@@ -11,6 +11,7 @@ on the Java Virtual Machine.
 
 Nashorn used to be part of the JDK until Java 14. This project provides
 a standalone version of Nashorn suitable for use with Java 11 and later.
+This fork also provides a separate [Java 8 classpath build](#java-8-classpath-build).
 
 Nashorn is free software, licensed under
 [GPL v2 with the Classpath exception](https://github.com/openjdk/nashorn/blob/master/LICENSE),
@@ -47,6 +48,44 @@ cd make/nashorn
 ant jar
 ```
 will download the dependencies and build the JAR file. Other notable targets are `test` for running its own internal test suite, or  `test262-parallel` for running the [official ECMA-262 test suite for ECMAScript 5.1](https://github.com/tc39/test262/tree/es5-tests). You will need to execute `ant get-test262` to download the tests into Nashorn's local test directory once.
+
+Java 8 classpath build
+----------------------
+
+Run these targets from the repository root. Set both `JAVA_HOME` and `PATH`
+to the selected JDK. Building with JDK 21 produces both artifacts.
+
+```sh
+ant -f make/nashorn/build.xml jar jar-java8
+```
+
+| Runtime | Ant target | Engine JAR | Dynalink |
+|---|---|---|---|
+| Java 11+ | `jar` | `build/nashorn/dist/nashorn.jar` | JDK module |
+| Java 8 | `jar-java8` | `build/nashorn/java8/dist/nashorn-java8.jar` | Private copy in the engine |
+
+Use just one engine JAR with the ASM JARs from `build/nashorn/dependencies/9.11.1`.
+On JDKs with a built-in Nashorn, select this engine explicitly. For example,
+a plugin can pass its own application loader to the factory.
+
+```java
+import javax.script.ScriptEngine;
+import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
+
+// Inside the plugin's initialization method
+ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine(getClass().getClassLoader());
+```
+
+The Java 8 target builds the scripting engine on the classpath. It omits
+the JPMS module descriptors, module loading and the modular `jjs` launcher.
+It shares the script compiler and Java interop code with the main build.
+Custom Dynalink extensions for this target must use its private
+`org.openjdk.nashorn.internal.dynalink` types and service name.
+
+Run `ant -f make/nashorn/build.xml test-java8` under JDK 8, or
+`ant -f make/nashorn/build.xml test` under a modular JDK. Use LF line
+endings for the script fixtures. See the [backport notes](src/java8/README.md),
+[relocation tests](test/relocation/README.md) and [benchmarks](test/performance/README.md).
 
 Contributing
 ============

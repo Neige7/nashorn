@@ -44,6 +44,7 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.signature.SignatureReader;
 import org.objectweb.asm.util.Printer;
 import org.objectweb.asm.util.TraceSignatureVisitor;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 import org.openjdk.nashorn.internal.runtime.ScriptEnvironment;
 import org.openjdk.nashorn.internal.runtime.linker.Bootstrap;
 import org.openjdk.nashorn.internal.runtime.linker.NameCodec;
@@ -405,7 +406,7 @@ public final class NashornTextifier extends Printer {
             final int bci = next.getOffset();
             if (bci != -1) {
                 final String bcis = "" + bci;
-                sb.append(" ".repeat(Math.max(0, 5 - bcis.length())));
+                sb.append(JdkSupport.repeat(' ', Math.max(0, 5 - bcis.length())));
                 sb.append(bcis);
                 sb.append(' ');
             } else {
@@ -509,7 +510,7 @@ public final class NashornTextifier extends Printer {
         }
         appendDescriptor(sb, METHOD_DESCRIPTOR, desc);
         final int len = sb.length();
-        sb.append(" ".repeat(Math.max(0, 80 - len)));
+        sb.append(JdkSupport.repeat(' ', Math.max(0, 80 - len)));
         sb.append(" [");
         appendHandle(sb, bsm);
         if (bsmArgs.length == 0) {
@@ -702,13 +703,13 @@ public final class NashornTextifier extends Printer {
 
         sb.append(tab2).append("local ").append(name).append(' ');
         final int len = sb.length();
-        sb.append(" ".repeat(Math.max(0, 25 - len)));
+        sb.append(JdkSupport.repeat(' ', Math.max(0, 25 - len)));
         String label;
 
         label = appendLabel(sb, start);
-        sb.append(" ".repeat(Math.max(0, 5 - label.length())));
+        sb.append(JdkSupport.repeat(' ', Math.max(0, 5 - label.length())));
         label = appendLabel(sb, end);
-        sb.append(" ".repeat(Math.max(0, 5 - label.length())));
+        sb.append(JdkSupport.repeat(' ', Math.max(0, 5 - label.length())));
 
         sb.append(index).append(tab2);
 

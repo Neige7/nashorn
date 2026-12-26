@@ -3,6 +3,23 @@
   <groupId>test.relocation</groupId>
   <artifactId>nashorn-relocation</artifactId>
   <version>1</version>
+  <properties>
+    <!-- 默认使用模块版产物 -->
+    <engine-path>dist/nashorn.jar</engine-path>
+    <!-- 默认重定位产物名 -->
+    <output-name>relocated.jar</output-name>
+  </properties>
+  <profiles>
+    <profile>
+      <id>java8</id>
+      <properties>
+        <!-- Java 8 兼容版包含私有 Dynalink -->
+        <engine-path>java8/dist/nashorn-java8.jar</engine-path>
+        <!-- 保留两套产物以便切换测试 JVM -->
+        <output-name>relocated-java8.jar</output-name>
+      </properties>
+    </profile>
+  </profiles>
   <build>
     <plugins>
       <plugin>
@@ -16,7 +33,7 @@
             <configuration>
               <!-- 直接处理当前仓库构建的引擎 -->
               <extraJars>
-                <extraJar>${project.basedir}/../../../build/nashorn/dist/nashorn.jar</extraJar>
+                <extraJar>${project.basedir}/../../../build/nashorn/${engine-path}</extraJar>
               </extraJars>
               <!-- 避免原包名仍作为前缀 -->
               <relocations>
@@ -30,7 +47,7 @@
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
               </transformers>
               <createDependencyReducedPom>false</createDependencyReducedPom>
-              <outputFile>${project.build.directory}/relocated.jar</outputFile>
+              <outputFile>${project.build.directory}/${output-name}</outputFile>
             </configuration>
           </execution>
         </executions>

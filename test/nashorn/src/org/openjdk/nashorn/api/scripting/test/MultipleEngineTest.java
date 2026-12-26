@@ -30,18 +30,23 @@ import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotSame;
 import static org.testng.Assert.assertSame;
 import static org.testng.Assert.assertTrue;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.nio.file.Path;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.script.Compilable;
 import javax.script.CompiledScript;
 import javax.script.ScriptEngine;
+import javax.script.ScriptEngineFactory;
 import javax.script.ScriptEngineManager;
 import javax.script.ScriptException;
 import org.openjdk.nashorn.api.javaaccess.test.Person;
@@ -65,6 +70,8 @@ public class MultipleEngineTest {
 
         final ScriptEngine e1 = m.getEngineByName("nashorn");
         final ScriptEngine e2 = m.getEngineByName("nashorn");
+        assertSame(e1.getFactory().getClass(), NashornScriptEngineFactory.class);
+        assertSame(e2.getFactory().getClass(), NashornScriptEngineFactory.class);
         e1.eval("var x = 33; Object.prototype.tag = 'one'");
         assertEquals(e2.eval("typeof x"), "undefined");
         assertEquals(e2.eval("typeof ({}).tag"), "undefined");
@@ -79,7 +86,12 @@ public class MultipleEngineTest {
             super(MultipleEngineTest.class.getClassLoader());
             for (final Class<?> type : new Class<?>[] { Person.class, SharedObject.class, WindowEventHandler.class }) {
                 try (InputStream in = type.getResourceAsStream(type.getSimpleName() + ".class")) {
-                    final byte[] bytes = in.readAllBytes();
+                    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    final byte[] buffer = new byte[8192];
+                    for (int n; (n = in.read(buffer)) != -1;) {
+                        out.write(buffer, 0, n);
+                    }
+                    final byte[] bytes = out.toByteArray();
                     defineClass(type.getName(), bytes, 0, bytes.length);
                 }
             }
@@ -131,15 +143,45 @@ public class MultipleEngineTest {
         }
     }
 
+    // Also exercise a plugin that bundles its own engine, with only ASM shared.
+    private static WeakReference<ClassLoader> runBundledEngine(final ReferenceQueue<ClassLoader> queue) throws Exception {
+        final Class<?> factoryClass = NashornScriptEngineFactory.class;
+        final URL jar = factoryClass.getProtectionDomain().getCodeSource().getLocation();
+        final ClassLoader parent = new ClassLoader(factoryClass.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith("org.openjdk.nashorn.") && !name.contains(".test.")) {
+                    throw new ClassNotFoundException(name);
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+        final Thread thread = Thread.currentThread();
+        final ClassLoader previous = thread.getContextClassLoader();
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { jar }, parent)) {
+            thread.setContextClassLoader(loader);
+            final ScriptEngineFactory factory = (ScriptEngineFactory)loader.loadClass(factoryClass.getName())
+                    .getDeclaredConstructor().newInstance();
+            assertSame(factory.getClass().getClassLoader(), loader);
+            final ScriptEngine engine = factory.getScriptEngine();
+            assertEquals(engine.eval("var a = new java.util.ArrayList(); a.add('ok');" +
+                    "var f = new java.util.function.Supplier(function() { return a.get(0) });" +
+                    "f.get().length === 2 && Java.to([1, 2], 'int[]')[1] === 2"), true);
+            return new WeakReference<>(loader, queue);
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
+
     @Test
     public void pluginUnload() throws Exception {
         // Allow soft references to expire without changing GC policy for other tests.
-        final List<String> command = new ArrayList<>(List.of(
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        final List<String> command = new ArrayList<>(Arrays.asList(
+                Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
                 "-XX:SoftRefLRUPolicyMSPerMB=0", "-cp", System.getProperty("java.class.path")));
         final String modules = System.getProperty("jdk.module.path");
         if (modules != null) {
-            command.addAll(List.of("--module-path", modules, "--add-modules", "org.openjdk.nashorn"));
+            command.addAll(Arrays.asList("--module-path", modules, "--add-modules", "org.openjdk.nashorn"));
         }
         command.add(MultipleEngineTest.class.getName());
         final Process process = new ProcessBuilder(command).inheritIO().start();
@@ -157,12 +199,18 @@ public class MultipleEngineTest {
         checkUnload("callback.loaded()");
         checkUnload("host.overloadedMethod(person) === 42");
         checkUnload("Java.to([person], P.class.getName() + '[]')[0] === person");
+        final ReferenceQueue<ClassLoader> queue = new ReferenceQueue<>();
+        awaitUnload(queue, runBundledEngine(queue), "bundled engine");
         assertEquals(live.eval("callback.loaded()"), true);
     }
 
     private static void checkUnload(final String expression) throws Exception {
         final ReferenceQueue<ClassLoader> queue = new ReferenceQueue<>();
-        final WeakReference<ClassLoader> retired = runPlugin(queue, expression);
+        awaitUnload(queue, runPlugin(queue, expression), expression);
+    }
+
+    private static void awaitUnload(final ReferenceQueue<ClassLoader> queue, final WeakReference<ClassLoader> retired,
+            final String expression) throws Exception {
         Reference<? extends ClassLoader> collected = null;
         for (int i = 0; i < 40 && collected == null; i++) {
             System.gc();

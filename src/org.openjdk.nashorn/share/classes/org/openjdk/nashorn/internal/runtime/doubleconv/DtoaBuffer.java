@@ -57,6 +57,8 @@
 
 package org.openjdk.nashorn.internal.runtime.doubleconv;
 
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
+
 /**
  * A buffer for generating string representations of doubles.
  */
@@ -172,7 +174,7 @@ public class DtoaBuffer {
             if (length > 0) {
                 buffer.append('.');
                 final int padding = -decimalPoint;
-                buffer.append("0".repeat(Math.max(0, padding)));
+                buffer.append(JdkSupport.repeat('0', Math.max(0, padding)));
                 buffer.append(chars, 0, length);
             } else {
                 decimalPoint = 1;
@@ -180,7 +182,7 @@ public class DtoaBuffer {
         } else if (decimalPoint >= length) {
             // large integer, add trailing zeroes
             buffer.append(chars, 0, length);
-            buffer.append("0".repeat(Math.max(0, decimalPoint - length)));
+            buffer.append(JdkSupport.repeat('0', Math.max(0, decimalPoint - length)));
         } else if (decimalPoint < length) {
             // >= 1, split decimals and insert decimalPoint
             buffer.append(chars, 0, decimalPoint);
@@ -193,7 +195,7 @@ public class DtoaBuffer {
             if (decimalPoint >= length) {
                 buffer.append('.');
             }
-            buffer.append("0".repeat(Math.max(0,
+            buffer.append(JdkSupport.repeat('0', Math.max(0,
                 digitsAfterPoint - Math.max(0, length - decimalPoint))));
         }
     }

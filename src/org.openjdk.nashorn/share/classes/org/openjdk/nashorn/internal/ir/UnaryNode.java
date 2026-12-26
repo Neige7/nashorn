@@ -37,6 +37,7 @@ import org.openjdk.nashorn.internal.ir.annotations.Immutable;
 import org.openjdk.nashorn.internal.ir.visitor.NodeVisitor;
 import org.openjdk.nashorn.internal.parser.Token;
 import org.openjdk.nashorn.internal.parser.TokenType;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 
 /**
  * UnaryNode nodes represent single operand operations.
@@ -53,7 +54,7 @@ public final class UnaryNode extends Expression implements Assignment<Expression
     private final Type type;
 
     @Ignore
-    private static final List<TokenType> CAN_OVERFLOW = List.of(
+    private static final List<TokenType> CAN_OVERFLOW = JdkSupport.listOf(
         TokenType.POS,
         TokenType.NEG,
         TokenType.DECPREFIX,

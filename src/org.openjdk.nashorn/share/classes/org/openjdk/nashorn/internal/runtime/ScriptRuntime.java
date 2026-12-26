@@ -322,7 +322,7 @@ public final class ScriptRuntime {
         if (obj != null && obj.getClass().isArray()) {
             final int    length = Array.getLength(obj);
 
-            return new Iterator<>() {
+            return new Iterator<Object>() {
                 private int index = 0;
 
                 @Override
@@ -397,7 +397,7 @@ public final class ScriptRuntime {
             }
 
         if (obj instanceof Map) {
-            return new Iterator<>() {
+            return new Iterator<Object>() {
                 private final Iterator<?> iter = ((Map<?,?>)obj).entrySet().iterator();
 
                 @Override
@@ -427,7 +427,7 @@ public final class ScriptRuntime {
         final MethodHandle doneInvoker = AbstractIterator.getDoneInvoker(global);
         final MethodHandle valueInvoker = AbstractIterator.getValueInvoker(global);
 
-        return new Iterator<>() {
+        return new Iterator<Object>() {
 
             private Object nextResult = nextResult();
 

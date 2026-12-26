@@ -30,9 +30,6 @@ import static org.openjdk.nashorn.internal.codegen.Compiler.binaryName;
 import static org.openjdk.nashorn.internal.codegen.CompilerConstants.JS_OBJECT_DUAL_FIELD_PREFIX;
 import static org.openjdk.nashorn.internal.codegen.CompilerConstants.JS_OBJECT_SINGLE_FIELD_PREFIX;
 
-import java.lang.module.ModuleDescriptor;
-import java.lang.module.ModuleDescriptor.Modifier;
-import java.util.Set;
 import org.openjdk.nashorn.internal.codegen.ObjectClassGenerator;
 
 /**
@@ -42,39 +39,12 @@ final class StructureLoader extends NashornLoader {
     private static final String SINGLE_FIELD_PREFIX = binaryName(SCRIPTS_PACKAGE) + '.' + JS_OBJECT_SINGLE_FIELD_PREFIX.symbolName();
     private static final String DUAL_FIELD_PREFIX   = binaryName(SCRIPTS_PACKAGE) + '.' + JS_OBJECT_DUAL_FIELD_PREFIX.symbolName();
 
-    private final Module structuresModule;
-
     /**
      * Constructor.
      */
     StructureLoader(final ClassLoader parent) {
         super(parent);
-
-        if (isInNamedModule()) {
-            // new structures module, it's exports, read edges
-            structuresModule = createModule();
-
-            // specific exports from nashorn to the structures module
-            NASHORN_MODULE.addExports(SCRIPTS_PKG, structuresModule);
-            NASHORN_MODULE.addExports(RUNTIME_PKG, structuresModule);
-
-            // nashorn has to read fields from classes of the new module
-            NASHORN_MODULE.addReads(structuresModule);
-        } else {
-            structuresModule = null;
-        }
-    }
-
-    private Module createModule() {
-        final ModuleDescriptor descriptor =
-            ModuleDescriptor.newModule("org.openjdk.nashorn.structures", Set.of(Modifier.SYNTHETIC))
-                            .requires(NASHORN_MODULE.getName())
-                            .packages(Set.of(SCRIPTS_PKG))
-                            .build();
-
-        final Module mod = Context.createModuleTrusted(NASHORN_MODULE.getLayer(), descriptor, this);
-        loadModuleManipulator();
-        return mod;
+        initStructures();
     }
 
     /**
@@ -102,10 +72,6 @@ final class StructureLoader extends NashornLoader {
      */
     static boolean isStructureClass(final String name) {
         return isDualFieldStructure(name) || isSingleFieldStructure(name);
-    }
-
-    Module getModule() {
-        return structuresModule;
     }
 
     @Override

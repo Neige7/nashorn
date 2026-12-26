@@ -73,6 +73,8 @@ public final class Bootstrap {
     // signature introduces a class from an otherwise unreachable loader.
     private static final boolean LEGACY_AS_TYPE = Double.parseDouble(System.getProperty("java.specification.version")) < 21;
     private static final MethodType SAFE_IDENTITY_TYPE = MethodType.methodType(Object.class, String.class);
+    static final boolean PRIVATE_ENGINE = Bootstrap.class.getClassLoader() != ClassLoader.getSystemClassLoader()
+            && Bootstrap.class.getClassLoader() != DynamicLinker.class.getClassLoader();
 
     private static final BeansLinker beansLinker = new BeansLinker(Bootstrap::createMissingMemberHandler);
     private static final GuardingDynamicLinker[] prioritizedLinkers;
@@ -85,12 +87,12 @@ public final class Bootstrap {
             new NashornPrimitiveLinker(),
             new BoundCallableLinker(),
             new JavaSuperAdapterLinker(beansLinker),
-            new JSObjectLinker(nashornBeansLinker),
-            new BrowserJSObjectLinker(nashornBeansLinker),
-            new ReflectionCheckLinker()
+            hostLinker(new JSObjectLinker(nashornBeansLinker)),
+            hostLinker(new BrowserJSObjectLinker(nashornBeansLinker)),
+            hostLinker(new ReflectionCheckLinker())
         };
         fallbackLinkers = new GuardingDynamicLinker[] {
-            new NashornStaticClassLinker(beansLinker),
+            hostLinker(new NashornStaticClassLinker(beansLinker)),
             nashornBeansLinker,
             new NashornBottomLinker()
         };
@@ -98,6 +100,19 @@ public final class Bootstrap {
 
     // do not create me!!
     private Bootstrap() {
+    }
+
+    // Dynalink optimizes adjacent type-based linkers by caching the matching
+    // instances on the receiver class. A JDK class must not own a plugin linker.
+    private static GuardingDynamicLinker hostLinker(final TypeBasedGuardingDynamicLinker linker) {
+        if (!PRIVATE_ENGINE) {
+            return linker;
+        }
+        return (request, services) -> {
+            final Object receiver = request.getReceiver();
+            return receiver != null && linker.canLinkType(receiver.getClass())
+                    ? linker.getGuardedInvocation(request, services) : null;
+        };
     }
 
     private static boolean isApplicationType(final Class<?> type) {

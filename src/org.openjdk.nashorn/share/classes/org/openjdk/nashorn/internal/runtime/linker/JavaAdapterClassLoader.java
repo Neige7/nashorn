@@ -33,6 +33,7 @@ import jdk.dynalink.beans.StaticClass;
 import org.openjdk.nashorn.internal.codegen.DumpBytecode;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.JSType;
+import org.openjdk.nashorn.internal.runtime.ModuleSupport;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
 
@@ -44,8 +45,6 @@ import org.openjdk.nashorn.internal.runtime.ScriptObject;
  * class are normally created by {@code JavaAdapterBytecodeGenerator}.
  */
 final class JavaAdapterClassLoader {
-    private static final Module NASHORN_MODULE = Context.class.getModule();
-
     private static final Collection<String> VISIBLE_INTERNAL_CLASS_NAMES = Collections.unmodifiableCollection(new HashSet<>(
             Arrays.asList(JavaAdapterServices.class.getName(), ScriptObject.class.getName(), ScriptFunction.class.getName(), JSType.class.getName())));
 
@@ -79,16 +78,8 @@ final class JavaAdapterClassLoader {
         return new ClassLoader(parentLoader) {
             private final ClassLoader myLoader = getClass().getClassLoader();
 
-            // the unnamed module into which adapter is loaded!
-            private final Module adapterModule = getUnnamedModule();
-
             {
-                // specific exports from nashorn to the new adapter module
-                NASHORN_MODULE.addExports("org.openjdk.nashorn.internal.runtime", adapterModule);
-                NASHORN_MODULE.addExports("org.openjdk.nashorn.internal.runtime.linker", adapterModule);
-
-                // nashorn should be be able to read methods of classes loaded in adapter module
-                NASHORN_MODULE.addReads(adapterModule);
+                ModuleSupport.exportToAdapter(this);
             }
 
             @Override

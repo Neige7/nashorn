@@ -47,6 +47,7 @@ import org.openjdk.nashorn.internal.ir.annotations.Reference;
 import org.openjdk.nashorn.internal.parser.Token;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.Debug;
+import org.openjdk.nashorn.internal.runtime.JdkSupport;
 
 /**
  * AST-as-text visualizer. Sometimes you want tree form and not source
@@ -291,7 +292,7 @@ public final class ASTWriter {
 
     private static void indent(final StringBuilder sb, final int indent) {
         for (int i = 0; i < indent; i++) {
-            sb.append(" ".repeat(TABWIDTH));
+            sb.append(JdkSupport.repeat(' ', TABWIDTH));
         }
     }
 }

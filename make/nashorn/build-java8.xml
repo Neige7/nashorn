@@ -1,0 +1,122 @@
+<project name="java8">
+  <!-- 使用独立输出目录，避免 Java 8 兼容包进入主线模块路径 -->
+  <target name="jar-java8" depends="get-deps" description="Build the classpath engine for Java 8">
+    <property name="java8.build" location="${build.dir}/java8"/>
+    <property name="java8.jar" location="${java8.build}/dist/nashorn-java8.jar"/>
+    <property name="java8.dynalink" value="org.openjdk.nashorn.internal.dynalink"/>
+    <path id="java8.asm">
+      <fileset dir="${deps.dir}" includes="*.jar"/>
+    </path>
+    <!-- nasgen 会原地修改 class，每次只重新生成兼容版的中间文件 -->
+    <delete dir="${java8.build}/classes"/>
+    <mkdir dir="${java8.build}/classes"/>
+    <mkdir dir="${java8.build}/nasgen"/>
+    <mkdir dir="${java8.build}/dist"/>
+    <delete dir="${java8.build}/src"/>
+    <copy todir="${java8.build}/src" encoding="UTF-8">
+      <fileset dir="${nashorn.module.src.dir}" includes="**/*.java"
+               excludes="module-info.java,**/JdkSupport.java,**/ModuleSupport.java,**/ModuleGraphManipulator.java"/>
+      <filterchain>
+        <replacestring from="jdk.dynalink" to="${java8.dynalink}"/>
+      </filterchain>
+    </copy>
+    <javac destdir="${java8.build}/classes" release="8" encoding="UTF-8" debug="${javac.debug}"
+           includeantruntime="false" classpathref="java8.asm">
+      <src path="${java8.build}/src"/>
+      <src path="src/java8"/>
+      <compilerarg value="-parameters"/>
+    </javac>
+    <javac srcdir="${nashorn.make.dir}/buildtools/nasgen/src" destdir="${java8.build}/nasgen" release="8"
+           encoding="UTF-8" includeantruntime="false" classpathref="java8.asm"/>
+    <java classname="${nasgen.tool}" fork="true" failonerror="true">
+      <classpath>
+        <pathelement location="${java8.build}/nasgen"/>
+        <path refid="java8.asm"/>
+      </classpath>
+      <arg file="${java8.build}/classes"/>
+      <arg value="org.openjdk.nashorn.internal.objects"/>
+      <arg file="${java8.build}/classes"/>
+    </java>
+    <echo file="${java8.build}/classes/org/openjdk/nashorn/internal/runtime/resources/version.properties"
+          message="version_string=${nashorn.fullversion}${line.separator}version_short=${nashorn.version}"/>
+    <jar jarfile="${java8.jar}">
+      <fileset dir="${java8.build}/classes"/>
+      <fileset dir="${nashorn.module.src.dir}" includes="**/resources/**,**/anchor.properties" excludes="**/*.java,**/version.properties"/>
+      <fileset dir="src/java8" includes="**/*.properties"/>
+      <zipfileset dir="src/java8" includes="dynalink.md" prefix="META-INF"/>
+      <zipfileset dir="." includes="LICENSE,ADDITIONAL_LICENSE_INFO" prefix="META-INF"/>
+      <manifest>
+        <section name="org/openjdk/nashorn/">
+          <attribute name="Implementation-Title" value="${nashorn.product.name}"/>
+          <attribute name="Implementation-Version" value="${nashorn.version}"/>
+        </section>
+      </manifest>
+      <service type="javax.script.ScriptEngineFactory" provider="org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory"/>
+      <service type="${java8.dynalink}.linker.GuardingDynamicLinkerExporter" provider="org.openjdk.nashorn.api.linker.NashornLinkerExporter"/>
+    </jar>
+  </target>
+
+  <target name="test-java8" depends="jar-java8" description="Run both test modes under JDK 8">
+    <fail message="Run test-java8 with JAVA_HOME pointing to a JDK 8 installation.">
+      <condition><not><equals arg1="${ant.java.version}" arg2="1.8"/></not></condition>
+    </fail>
+    <property name="java8.tests" location="${java8.build}/${build.test.classes.dir}"/>
+    <property name="java8.test.src" location="${java8.build}/${test.src.dir}"/>
+    <!-- 仅在测试 JVM 隔离 JRE 8 自带的 Nashorn，防止按名称查到内置引擎 -->
+    <mkdir dir="${java8.build}/empty-ext"/>
+    <mkdir dir="${java8.tests}"/>
+    <copy todir="${java8.test.src}" encoding="UTF-8">
+      <fileset dir="${test.src.dir}" includes="**/*.java"/>
+      <filterchain>
+        <tokenfilter><replaceregex pattern="\bjdk\.dynalink\." replace="${java8.dynalink}." flags="g"/></tokenfilter>
+      </filterchain>
+    </copy>
+    <copy todir="${java8.tests}">
+      <fileset dir="${test.src.dir}" includes="**/resources/**,META-INF/services/java.sql.Driver"/>
+    </copy>
+    <copy file="${test.src.dir}/META-INF/services/jdk.dynalink.linker.GuardingDynamicLinkerExporter"
+          tofile="${java8.tests}/META-INF/services/${java8.dynalink}.linker.GuardingDynamicLinkerExporter"/>
+    <copy todir="${java8.build}/${test.script.dir}">
+      <fileset dir="${test.script.dir}" excludes="external/**"/>
+    </copy>
+    <!-- 脚本中比较动态方法全名的断言随兼容版包名同步调整 -->
+    <replace dir="${java8.build}/${test.script.dir}" includes="**/*.EXPECTED,**/JDK-8134939.js"
+             token="jdk.dynalink.beans." value="${java8.dynalink}.beans." encoding="UTF-8"/>
+    <path id="java8.test.path">
+      <pathelement location="${java8.tests}"/>
+      <pathelement location="${java8.jar}"/>
+      <path refid="java8.asm"/>
+      <path path="${testng.ant.classpath}"/>
+    </path>
+    <javac srcdir="${java8.test.src}" destdir="${java8.tests}" encoding="UTF-8" debug="true"
+           includeantruntime="false" classpathref="java8.test.path"/>
+    <taskdef name="testng" classname="org.testng.TestNGAntTask" classpath="${testng.ant.classpath}"/>
+    <pathconvert property="java8.test.cp" refid="java8.test.path"/>
+    <property name="java8.test.args" value="-esa -ea -Djava.ext.dirs=empty-ext -Dfile.encoding=UTF-8 -Duser.language=${run.test.user.language} -Duser.country=${run.test.user.country} -Xmx${run.test.xmx}"/>
+    <macrodef name="run-java8-tests">
+      <attribute name="mode"/>
+      <attribute name="optimistic"/>
+      <sequential>
+        <testng outputdir="${java8.build}/reports/@{mode}" workingDir="${java8.build}"
+                verbose="${testng.verbose}" failureProperty="java8.failed">
+          <classpath refid="java8.test.path"/>
+          <classfileset dir="${java8.tests}" includes="**/*Test.class"/>
+          <jvmarg line="${java8.test.args}"/>
+          <sysproperty key="build.dir" value="${build.dir}"/>
+          <sysproperty key="nashorn.jar" value="${java8.jar}"/>
+          <propertyset>
+            <propertyref prefix="test-sys-prop."/>
+            <mapper from="test-sys-prop.*" to="*" type="glob"/>
+          </propertyset>
+          <sysproperty key="test.fork.jvm.options" value="${java8.test.args} -cp &quot;${java8.test.cp}&quot;"/>
+          <!-- 两项脚本只检查 jjs 的 JPMS 模块描述符 -->
+          <sysproperty key="test.js.exclude.list" value="JDK-8190698.js JDK-8191468.js"/>
+          <sysproperty key="optimistic.override" value="@{optimistic}"/>
+        </testng>
+      </sequential>
+    </macrodef>
+    <run-java8-tests mode="pessimistic" optimistic="false"/>
+    <run-java8-tests mode="optimistic" optimistic="true"/>
+    <fail if="java8.failed" message="Java 8 tests failed"/>
+  </target>
+</project>
