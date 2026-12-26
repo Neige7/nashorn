@@ -31,6 +31,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.SwitchPoint;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.function.Supplier;
@@ -80,12 +81,14 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
     private static final MethodHandle IMPORT_RESULT;
     private static final MethodHandle FILTER_CONSSTRING;
     private static final MethodHandle GET_GLOBAL;
+    private static final MethodHandle WEAK_CLASS_GUARD;
 
     static {
         final Lookup lookup  = new Lookup(MethodHandles.lookup());
         EXPORT_ARGUMENT      = lookup.findOwnStatic("exportArgument", Object.class, Object.class);
         IMPORT_RESULT        = lookup.findOwnStatic("importResult", Object.class, Object.class);
         FILTER_CONSSTRING    = lookup.findOwnStatic("consStringFilter", Object.class, Object.class);
+        WEAK_CLASS_GUARD     = lookup.findOwnStatic("weakClassGuard", boolean.class, WeakReference.class, Object.class);
         GET_GLOBAL           = MH.asType(lookup.findStatic(Context.class, "getGlobal", MethodType.methodType(Global.class)),
                 MethodType.methodType(Object.class));
     }
@@ -158,14 +161,28 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
                 return gi.replaceMethods(calleeToThis, gi.getGuard());
             }
         }
-        return linkBean(linkRequest, linkerServices);
+        return JavaExtensions.linkIndex(linkBean(linkRequest, linkerServices), linkRequest, linkerServices);
     }
 
     private GuardedInvocation linkBean(final LinkRequest request, final LinkerServices services) throws Exception {
-        GuardedInvocation link = getGuardedInvocation(beansLinker, request, services);
         final Object self = request.getReceiver();
+        if (self == null) {
+            return null;
+        }
+        final NashornBeansLinkerServices beanServices = new NashornBeansLinkerServices(services);
+        beanServices.instanceLookup = true;
+        GuardedInvocation link = beansLinker.getLinkerForClass(self.getClass()).getGuardedInvocation(request, beanServices);
         final CallSiteDescriptor desc = request.getCallSiteDescriptor();
-        if (link == null || self == null || !NashornPrimitiveLinker.canLinkTypeStatic(self.getClass()) ||
+        if (link != null && beanServices.extensions != null) {
+            link = link.addSwitchPoint(beanServices.extensions);
+            if (Bootstrap.isApplicationType(self.getClass())) {
+                // BeansLinker guards missing members by exact class. Do not pin the
+                // defining loader in an otherwise live script after unregister.
+                link = link.replaceMethods(link.getInvocation(),
+                        WEAK_CLASS_GUARD.bindTo(new WeakReference<>(self.getClass())));
+            }
+        }
+        if (link == null || !NashornPrimitiveLinker.canLinkTypeStatic(self.getClass()) ||
                 NashornCallSiteDescriptor.getStandardOperation(desc) != StandardOperation.GET) {
             return link;
         }
@@ -189,6 +206,22 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
         final MethodHandle globalGuard = MH.dropArguments(
                 MethodHandles.filterReturnValue(GET_GLOBAL, NashornGuards.getIdentityGuard(global)), 0, Object.class);
         return link.replaceMethods(link.getInvocation(), NashornGuards.combineGuards(link.getGuard(), globalGuard));
+    }
+
+    private static boolean weakClassGuard(final WeakReference<Class<?>> type, final Object receiver) {
+        return receiver != null && receiver.getClass() == type.get();
+    }
+
+    static MethodHandle linkExtension(final LinkRequest request, final LinkerServices services, final String name) {
+        if (!(services instanceof NashornBeansLinkerServices) ||
+                !((NashornBeansLinkerServices)services).instanceLookup || Context.getGlobal() == null) {
+            return null;
+        }
+        final JavaExtensions extensions = Context.getContext().getExtensions();
+        // Acquire before resolving both hits and misses so a concurrent update cannot be lost.
+        ((NashornBeansLinkerServices)services).extensions = extensions.switchPoint();
+        final Object method = extensions.lookup(request.getReceiver().getClass(), name);
+        return method == null ? null : MethodHandles.dropArguments(MethodHandles.constant(Object.class, method), 0, Object.class);
     }
 
     /**
@@ -284,6 +317,8 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
 
     private static class NashornBeansLinkerServices implements LinkerServices {
         private final LinkerServices linkerServices;
+        private boolean instanceLookup;
+        private SwitchPoint extensions;
 
         NashornBeansLinkerServices(final LinkerServices linkerServices) {
             this.linkerServices = linkerServices;

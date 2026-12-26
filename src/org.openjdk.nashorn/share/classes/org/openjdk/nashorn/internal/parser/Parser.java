@@ -314,7 +314,8 @@ public class Parser extends AbstractParser implements Loggable {
 
         try {
             stream = new TokenStream();
-            lexer  = new Lexer(source, startPos, len, stream, scripting && !env._no_syntax_extensions, isES6(), reparsedFunction != null);
+            lexer  = new Lexer(source, startPos, len, stream, scripting && !env._no_syntax_extensions,
+                    isES6(), reparsedFunction != null, env._keyword_aliases);
             lexer.line = lexer.pendingLine = lineOffset + 1;
             line = lineOffset;
 
@@ -350,7 +351,8 @@ public class Parser extends AbstractParser implements Loggable {
     public FunctionNode parseModule(final String moduleName, final int startPos, final int len) {
         try {
             stream = new TokenStream();
-            lexer  = new Lexer(source, startPos, len, stream, scripting && !env._no_syntax_extensions, isES6(), reparsedFunction != null);
+            lexer  = new Lexer(source, startPos, len, stream, scripting && !env._no_syntax_extensions,
+                    isES6(), reparsedFunction != null, env._keyword_aliases);
             lexer.line = lexer.pendingLine = lineOffset + 1;
             line = lineOffset;
 
@@ -384,7 +386,8 @@ public class Parser extends AbstractParser implements Loggable {
     public void parseFormalParameterList() {
         try {
             stream = new TokenStream();
-            lexer  = new Lexer(source, stream, scripting && !env._no_syntax_extensions, isES6());
+            lexer  = new Lexer(source, 0, source.getLength(), stream, scripting && !env._no_syntax_extensions,
+                    isES6(), false, env._keyword_aliases);
 
             scanFirstToken();
 
@@ -404,7 +407,8 @@ public class Parser extends AbstractParser implements Loggable {
     public void parseFunctionBody() {
         try {
             stream = new TokenStream();
-            lexer  = new Lexer(source, stream, scripting && !env._no_syntax_extensions, isES6());
+            lexer  = new Lexer(source, 0, source.getLength(), stream, scripting && !env._no_syntax_extensions,
+                    isES6(), false, env._keyword_aliases);
             final int functionLine = line;
 
             scanFirstToken();
@@ -1492,7 +1496,7 @@ public class Parser extends AbstractParser implements Loggable {
      */
     private void checkEscapedKeyword(final IdentNode ident) {
         if (isES6() && ident.containsEscapes()) {
-            final TokenType tokenType = TokenLookup.lookupKeyword(ident.getName().toCharArray(), 0, ident.getName().length());
+            final TokenType tokenType = lexer.lookupKeyword(ident.getName().toCharArray(), 0, ident.getName().length());
             if (tokenType != IDENT && !(tokenType.getKind() == TokenKind.FUTURESTRICT && !isStrictMode)) {
                 throw error(AbstractParser.message("keyword.escaped.character"), ident.getToken());
             }
@@ -4290,7 +4294,7 @@ public class Parser extends AbstractParser implements Loggable {
         }
 
         Lexer createLexer(final Source source, final Lexer lexer, final TokenStream stream, final boolean scripting, final boolean es6) {
-            final Lexer newLexer = new Lexer(source, position, lexer.limit - position, stream, scripting, es6, true);
+            final Lexer newLexer = new Lexer(source, position, lexer.limit - position, stream, scripting, es6, true, lexer.aliases);
             newLexer.restoreState(new Lexer.State(position, Integer.MAX_VALUE, line, -1, linePosition, SEMICOLON));
             return newLexer;
         }

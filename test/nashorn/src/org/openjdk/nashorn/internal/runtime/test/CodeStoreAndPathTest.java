@@ -473,6 +473,24 @@ public class CodeStoreAndPathTest {
     }
 
     @Test
+    public void keywordAliasCache() throws ScriptException, IOException {
+        System.setProperty("nashorn.persistent.code.cache", codeCache);
+        final NashornScriptEngineFactory factory = new NashornScriptEngineFactory();
+        final String source = "(function(){ var x = 1; { declare x = 2; } return x; })()" +
+                "/*" + new String(new char[2000]).replace('\0', ' ') + "*/";
+        for (final boolean optimistic : new boolean[] {false, true}) {
+            for (final String target : new String[] {"var", "let", "var", "let"}) {
+                final ScriptEngine engine = factory.getScriptEngine("--persistent-code-cache",
+                        "--optimistic-types=" + optimistic, "--language=es6", "--keyword-aliases=declare:" + target);
+                assertEquals(engine.eval(source), "var".equals(target) ? 2 : 1);
+            }
+            try (DirectoryStream<Path> files = Files.newDirectoryStream(getCodeCachePath(optimistic))) {
+                assertTrue(files.iterator().hasNext());
+            }
+        }
+    }
+
+    @Test
     public void testNestedFunctionStore() throws ScriptException, IOException {
         System.setProperty("nashorn.persistent.code.cache", codeCache);
         final NashornScriptEngineFactory factory = new NashornScriptEngineFactory();

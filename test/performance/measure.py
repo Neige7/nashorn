@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[2]
 work = root / "build/perf"
@@ -16,9 +17,9 @@ if args[:1] == ["--third"]:
     output_dir = work / "three-way"
     output_dir.mkdir(exist_ok=True)
 footprint = args == ["--footprint"]
-if footprint:
-    print("run,revision,version,scripts,heap_bytes,metaspace_bytes")
-for index, revision in enumerate(revisions + revisions[::-1], 1):
+
+
+def engine_path(revision):
     source = revision.removesuffix("+cache-import-misses")
     options = ["-Dnashorn.args=--cache-import-misses"] if source != revision else []
     java8 = source.endswith("-java8")
@@ -28,6 +29,21 @@ for index, revision in enumerate(revisions + revisions[::-1], 1):
     jar = engine / ("java8/dist/nashorn-java8.jar" if java8 else "dist/nashorn.jar")
     if not jar.is_file():
         raise FileNotFoundError(jar)
+    return snapshot, engine, jar, options
+
+
+artifacts = {revision: engine_path(revision) for revision in revisions}
+if footprint:
+    print("run,revision,version,scripts,heap_bytes,metaspace_bytes")
+else:
+    # Historical snapshots can only participate in the common benchmark set.
+    for _, _, jar, _ in artifacts.values():
+        with ZipFile(jar) as archive:
+            if "org/openjdk/nashorn/internal/runtime/linker/JavaExtensions.class" not in archive.namelist():
+                args.extend(["-e", "^bench[.]ExtensionBenchmark[.]"])
+                break
+for index, revision in enumerate(revisions + revisions[::-1], 1):
+    snapshot, engine, jar, options = artifacts[revision]
     properties = (snapshot / "make/nashorn/project.properties").read_text(encoding="utf-8")
     version = next(line.split("=")[1] for line in properties.splitlines() if line.startswith("nashorn.version="))
     cp = os.pathsep.join(map(str, [work / "harness/classes", work / "harness/dependency/*",

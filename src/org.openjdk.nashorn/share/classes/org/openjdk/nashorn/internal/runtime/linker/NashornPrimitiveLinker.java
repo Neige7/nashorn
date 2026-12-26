@@ -59,12 +59,14 @@ final class NashornPrimitiveLinker implements GuardingDynamicLinker, GuardingTyp
     }
 
     @Override
-    public GuardedInvocation getGuardedInvocation(final LinkRequest request, final LinkerServices linkerServices) {
+    public GuardedInvocation getGuardedInvocation(final LinkRequest request, final LinkerServices linkerServices) throws Exception {
         final Object self = request.getReceiver();
         if (self == null || !canLinkTypeStatic(self.getClass())) {
             return null;
         }
-        return Bootstrap.asTypeSafeReturn(Global.primitiveLookup(request, self), linkerServices, request.getCallSiteDescriptor());
+        final GuardedInvocation link = Global.primitiveLookup(request, self);
+        return Bootstrap.asTypeSafeReturn(JavaExtensions.linkIndex(link, request, linkerServices),
+                linkerServices, request.getCallSiteDescriptor());
     }
 
     /**

@@ -115,7 +115,7 @@ public final class Bootstrap {
         };
     }
 
-    private static boolean isApplicationType(final Class<?> type) {
+    static boolean isApplicationType(final Class<?> type) {
         final ClassLoader loader = type.getClassLoader();
         return loader != null && loader != ClassLoader.getSystemClassLoader();
     }

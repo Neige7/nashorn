@@ -36,6 +36,7 @@ import java.text.MessageFormat;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.function.BiFunction;
 import javax.script.AbstractScriptEngine;
 import javax.script.Bindings;
 import javax.script.Compilable;
@@ -122,6 +123,35 @@ public final class NashornScriptEngine extends AbstractScriptEngine implements C
         this.global = createNashornGlobal();
         // set the default ENGINE_SCOPE object for the default context
         context.setBindings(new ScriptObjectMirror(global, global), ScriptContext.ENGINE_SCOPE);
+    }
+
+    /**
+     * Register or replace an instance method for Java receivers in all globals of this engine.
+     * Existing members have precedence. The most specific applicable class (except Object)
+     * wins, followed by the most specific interface, then Object. Among unrelated interfaces
+     * the last registered wins. Use boxed types for primitive receivers.
+     * @param <T> receiver type
+     * @param type Java class or interface
+     * @param name nonempty method name
+     * @param method implementation accepting the receiver and script arguments
+     * @throws IllegalArgumentException for primitive classes or empty names
+     * @throws NullPointerException if an argument is null
+     * @see #unregisterExtension(Class, String)
+     */
+    public <T> void registerExtension(final Class<T> type, final String name,
+            final BiFunction<? super T, Object[], ?> method) {
+        nashornContext.getExtensions().register(type, name, method);
+    }
+
+    /**
+     * Revoke an extension, including previously retrieved references to it.
+     * Calls already in progress may finish. Unregister plugin callbacks before unloading a plugin.
+     * @param type registered receiver type
+     * @param name registered method name
+     * @return true if this registration existed
+     */
+    public boolean unregisterExtension(final Class<?> type, final String name) {
+        return nashornContext.getExtensions().unregister(type, name);
     }
 
     @Override

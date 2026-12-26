@@ -102,6 +102,70 @@ public final class TokenLookup {
     private TokenLookup() {
     }
 
+    /** Immutable aliases for a single script environment. */
+    public static final class Aliases {
+        private final Entry[] buckets;
+
+        private static final class Entry {
+            final String name;
+            final TokenType type;
+            final Entry next;
+
+            Entry(final String name, final TokenType type, final Entry next) {
+                this.name = name;
+                this.type = type;
+                this.next = next;
+            }
+        }
+
+        /**
+         * Parse a comma-separated list of alias:keyword pairs.
+         * @param specification the value of --keyword-aliases
+         */
+        public Aliases(final String specification) {
+            final String[] pairs = specification.split(",", -1);
+            buckets = new Entry[pairs.length];
+            for (final String pair : pairs) {
+                final String[] parts = pair.split(":", -1);
+                final String name = parts[0];
+                if (parts.length != 2 || name.isEmpty() || parts[1].isEmpty()
+                        || !Character.isJavaIdentifierStart(name.charAt(0))
+                        || !name.chars().allMatch(Character::isJavaIdentifierPart)
+                        || lookupKeyword(name.toCharArray(), 0, name.length()) != IDENT
+                        || lookup(name.toCharArray(), 0, name.length()) != IDENT) {
+                    throw new IllegalArgumentException("Invalid or duplicate keyword alias: " + pair);
+                }
+                final TokenType type = lookupKeyword(parts[1].toCharArray(), 0, parts[1].length());
+                if (type == IDENT || type == TokenType.ENUM ||
+                        (type.getKind() == TokenKind.FUTURESTRICT && type != TokenType.LET && type != TokenType.YIELD)) {
+                    throw new IllegalArgumentException("Unknown keyword: " + parts[1]);
+                }
+                final int index = bucket(name.charAt(0), name.length());
+                buckets[index] = new Entry(name, type, buckets[index]);
+            }
+        }
+
+        private int bucket(final char first, final int length) {
+            return (first ^ length) % buckets.length;
+        }
+
+        // Compare directly against the source. Do not allocate a String per identifier.
+        TokenType lookup(final char[] chars, final int start, final int length) {
+            for (Entry entry = buckets[bucket(chars[start], length)]; entry != null; entry = entry.next) {
+                if (entry.name.length() == length) {
+                    int i = 0;
+                    while (i < length && entry.name.charAt(i) == chars[start + i]) {
+                        i++;
+                    }
+                    if (i == length) {
+                        return entry.type;
+                    }
+                }
+            }
+            return IDENT;
+        }
+    }
+
     /**
      * Lookup keyword.
      *

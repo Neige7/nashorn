@@ -302,11 +302,12 @@
     <taskdef name="testng" classname="org.testng.TestNGAntTask"
         classpath="${testng.ant.classpath}"/>
 
+    <!-- 允许关键字别名等回归用例直接使用中文脚本 -->
     <javac srcdir="${test.src.dir}"
            destdir="${build.test.classes.dir}"
            classpath="${javac.test.classpath}"
            debug="${javac.debug}"
-           encoding="${javac.encoding}"
+           encoding="UTF-8"
            includeantruntime="false" fork="true">
         <compilerarg line="--module-path ${deps.dir}${path.separator}${dist.dir.resolved}"/>
         <compilerarg line="--add-modules org.openjdk.nashorn"/>

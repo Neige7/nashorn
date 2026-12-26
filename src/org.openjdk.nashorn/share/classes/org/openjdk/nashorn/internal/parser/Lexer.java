@@ -83,6 +83,8 @@ public class Lexer extends Scanner {
     /** True if parsing in ECMAScript 6 mode. */
     private final boolean es6;
 
+    final TokenLookup.Aliases aliases;
+
     /** True if a nested scan. (scan to completion, no EOF.) */
     private final boolean nested;
 
@@ -200,7 +202,13 @@ public class Lexer extends Scanner {
      * avoid reading ahead unnecessarily when we skip the function bodies.
      */
     public Lexer(final Source source, final int start, final int len, final TokenStream stream, final boolean scripting, final boolean es6, final boolean pauseOnFunctionBody) {
+        this(source, start, len, stream, scripting, es6, pauseOnFunctionBody, null);
+    }
+
+    Lexer(final Source source, final int start, final int len, final TokenStream stream, final boolean scripting,
+            final boolean es6, final boolean pauseOnFunctionBody, final TokenLookup.Aliases aliases) {
         super(source.getContent(), 1, start, len);
+        this.aliases     = aliases;
         this.source      = source;
         this.stream      = stream;
         this.scripting   = scripting;
@@ -219,6 +227,7 @@ public class Lexer extends Scanner {
         stream = lexer.stream;
         scripting = lexer.scripting;
         es6 = lexer.es6;
+        aliases = lexer.aliases;
         nested = true;
 
         pendingLine = state.pendingLine;
@@ -808,12 +817,17 @@ public class Lexer extends Scanner {
         // Scan identifier.
         final int length = scanIdentifier();
         // Check to see if it is a keyword.
-        final TokenType type = TokenLookup.lookupKeyword(content, start, length);
+        final TokenType type = lookupKeyword(content, start, length);
         if (type == FUNCTION && pauseOnFunctionBody) {
             pauseOnNextLeftBrace = true;
         }
         // Add keyword or identifier token.
         add(type, start);
+    }
+
+    TokenType lookupKeyword(final char[] chars, final int start, final int length) {
+        final TokenType type = TokenLookup.lookupKeyword(chars, start, length);
+        return aliases != null && type == TokenType.IDENT ? aliases.lookup(chars, start, length) : type;
     }
 
     /**

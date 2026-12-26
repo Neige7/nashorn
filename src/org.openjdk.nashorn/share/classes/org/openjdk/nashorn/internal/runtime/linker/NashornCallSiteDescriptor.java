@@ -278,6 +278,12 @@ public final class NashornCallSiteDescriptor extends CallSiteDescriptor {
         this.flags = flags;
     }
 
+    // Do not intern names supplied as values of a computed key.
+    NashornCallSiteDescriptor withKey(final String key) {
+        return new NashornCallSiteDescriptor(getLookupPrivileged(), getOperation().named(key),
+                getMethodType().dropParameterTypes(1, 2), flags);
+    }
+
     static Lookup getLookupInternal(final CallSiteDescriptor csd) {
         if (csd instanceof NashornCallSiteDescriptor) {
             return ((NashornCallSiteDescriptor)csd).getLookupPrivileged();

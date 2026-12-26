@@ -195,7 +195,8 @@ public final class NashornGuards {
         } else if (guard2 == null) {
             return guard1;
         } else {
-            return MH.guardWithTest(guard1, guard2, MH.dropArguments(MH.constant(boolean.class, false), 0, Object.class));
+            return MH.guardWithTest(guard1, guard2, MH.dropArguments(MH.constant(boolean.class, false), 0,
+                    guard2.type().parameterArray()));
         }
     }
 

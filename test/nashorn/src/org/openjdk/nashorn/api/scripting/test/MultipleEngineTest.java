@@ -51,6 +51,7 @@ import javax.script.ScriptEngineManager;
 import javax.script.ScriptException;
 import org.openjdk.nashorn.api.javaaccess.test.Person;
 import org.openjdk.nashorn.api.javaaccess.test.SharedObject;
+import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
 import org.testng.annotations.Test;
 
@@ -201,7 +202,32 @@ public class MultipleEngineTest {
         checkUnload("Java.to([person], P.class.getName() + '[]')[0] === person");
         final ReferenceQueue<ClassLoader> queue = new ReferenceQueue<>();
         awaitUnload(queue, runBundledEngine(queue), "bundled engine");
+        final NashornScriptEngine engine = (NashornScriptEngine)live;
+        final CompiledScript compiled = engine.compile("var held = plugin.extra; plugin.extra() + plugin[key]() + 'x'.tag()");
+        awaitUnload(queue, runExtensions(queue, engine, compiled), "unregistered extensions");
+        // The same script, engine, saved method and another plugin all remain live.
+        assertEquals(engine.eval("typeof held"), "function");
+        assertEquals(compiled.eval(), "live!live!ok");
         assertEquals(live.eval("callback.loaded()"), true);
+    }
+
+    private static WeakReference<ClassLoader> runExtensions(final ReferenceQueue<ClassLoader> queue,
+            final NashornScriptEngine engine, final CompiledScript compiled) throws Exception {
+        final PluginLoader retiring = new PluginLoader();
+        final Class<?> type = retiring.loadClass(Person.class.getName());
+        final Object plugin = type.getConstructor(int.class).newInstance(5);
+        final Object live = engine.get("person");
+        assertNotSame(live.getClass(), type);
+        engine.put("key", "extra");
+        engine.put("plugin", plugin);
+        engine.registerExtension(live.getClass(), "extra", (self, args) -> "live!");
+        engine.registerExtension(type, "extra", (self, args) -> self == plugin ? "old" : "wrong");
+        engine.registerExtension(String.class, "tag", (self, args) -> plugin == null ? "bad" : "tag");
+        assertEquals(compiled.eval(), "oldoldtag");
+        assertTrue(engine.unregisterExtension(type, "extra"));
+        engine.registerExtension(String.class, "tag", (self, args) -> "ok");
+        engine.put("plugin", live);
+        return new WeakReference<>(retiring, queue);
     }
 
     private static void checkUnload(final String expression) throws Exception {

@@ -87,6 +87,51 @@ Run `ant -f make/nashorn/build.xml test-java8` under JDK 8, or
 endings for the script fixtures. See the [backport notes](src/java8/README.md),
 [relocation tests](test/relocation/README.md) and [benchmarks](test/performance/README.md).
 
+Keyword aliases and Java extension methods
+-----------------------------------------
+
+Both builds of this fork support per-engine keyword aliases and Java instance
+extensions. The following Java 8 compatible example uses the standalone factory.
+
+```java
+import java.util.Collections;
+import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
+import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
+
+// Inside a method that can throw ScriptException
+NashornScriptEngine engine = (NashornScriptEngine) new NashornScriptEngineFactory()
+        .getScriptEngine("--language=es6", "--keyword-aliases=定义:const,函数:function,返回:return");
+engine.registerExtension(String.class, "boom",
+        (s, args) -> String.join("", Collections.nCopies(10, s)));
+try {
+    Object result = engine.eval("定义 test = 123; '1'.boom()"); // "1111111111"
+} finally {
+    engine.unregisterExtension(String.class, "boom");
+}
+```
+
+* Pass comma-separated `alias:keyword` pairs when creating the engine or calling
+  `org.openjdk.nashorn.api.tree.Parser.create`. Aliases must be distinct identifiers.
+  Each alias has the grammar and language requirements of its target. For example,
+  use `定义:var` for mutable ES5 variables and `定义:const` with ES6 for constants.
+  The original keywords remain valid. An alias for a reserved word becomes reserved
+  too. Strings, comments, regular expressions and property names keep their spelling.
+  Scripts loaded by `load`, `eval` and `Function` use the engine's aliases.
+* Register a reference type or interface and a callback accepting the receiver
+  and an `Object[]` of script arguments. For example,
+  `engine.registerExtension(java.util.List.class, "first", (list, args) -> list.get(0))`
+  works on Java lists. The same registration is visible to all globals of that
+  engine. Use boxed types for primitive receivers. Extensions are instance methods
+  and do not add static members to `Java.type(...)` or modify JS prototypes.
+* Existing members take precedence. For matching extensions, an exact class wins,
+  then a more specific base class, then a more specific interface, then
+  `Object.class`. For unrelated matching interfaces, the latest registration wins.
+  Call with `obj.boom()` or `obj[key]()` to pass the receiver.
+* Registering the same type and name replaces its callback. Existing compiled
+  scripts see changes. Unregister each plugin's methods and remove its objects from
+  bindings before unloading it. Unregistering also revokes saved references to the
+  method. An invocation that has already obtained its callback can finish.
+
 Contributing
 ============
 

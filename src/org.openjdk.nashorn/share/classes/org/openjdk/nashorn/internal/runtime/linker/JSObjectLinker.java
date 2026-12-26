@@ -86,8 +86,8 @@ final class JSObjectLinker implements TypeBasedGuardingDynamicLinker {
         } else if (self instanceof Map) {
             // guard to make sure the Map or Bindings does not turn into JSObject later!
             final GuardedInvocation beanInv = nashornBeansLinker.getGuardedInvocation(request, linkerServices);
-            inv = new GuardedInvocation(beanInv.getInvocation(),
-                NashornGuards.combineGuards(beanInv.getGuard(), NashornGuards.getNotJSObjectGuard()));
+            inv = beanInv.replaceMethods(beanInv.getInvocation(),
+                NashornGuards.combineGuards(NashornGuards.getNotJSObjectGuard(), beanInv.getGuard()));
         } else {
             throw new AssertionError("got instanceof: " + self.getClass()); // Should never reach here.
         }
@@ -191,9 +191,20 @@ final class JSObjectLinker implements TypeBasedGuardingDynamicLinker {
             if (name.indexOf('(') != -1) {
                 return fallback.invokeExact(jsobj, (Object) name);
             }
-            return ((JSObject)jsobj).getMember(name);
+            return getMember((JSObject)jsobj, name);
         }
         return null;
+    }
+
+    private static Object getMember(final JSObject receiver, final String name) {
+        final Object value = receiver.getMember(name);
+        if (value == null && !(receiver instanceof ScriptObjectMirror) && Context.getGlobal() != null) {
+            final Object method = Context.getContext().getExtensions().lookup(receiver.getClass(), name);
+            if (method != null && !receiver.hasMember(name)) {
+                return method;
+            }
+        }
+        return value;
     }
 
     @SuppressWarnings("unused")
@@ -263,7 +274,7 @@ final class JSObjectLinker implements TypeBasedGuardingDynamicLinker {
     private static final MethodHandle JSOBJECTLINKER_DEL = findOwnMH_S("del", boolean.class, Object.class, Object.class);
 
     // method handles of JSObject class
-    private static final MethodHandle JSOBJECT_GETMEMBER     = findJSObjectMH_V("getMember", Object.class, String.class);
+    private static final MethodHandle JSOBJECT_GETMEMBER     = findOwnMH_S("getMember", Object.class, JSObject.class, String.class);
     private static final MethodHandle JSOBJECT_SETMEMBER     = findJSObjectMH_V("setMember", Void.TYPE, String.class, Object.class);
     private static final MethodHandle JSOBJECT_CALL          = findJSObjectMH_V("call", Object.class, Object.class, Object[].class);
     private static final MethodHandle JSOBJECT_SCOPE_CALL    = findOwnMH_S("jsObjectScopeCall", Object.class, JSObject.class, Object.class, Object[].class);

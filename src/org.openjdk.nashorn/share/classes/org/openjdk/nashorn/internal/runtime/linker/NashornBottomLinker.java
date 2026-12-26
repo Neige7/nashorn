@@ -140,6 +140,12 @@ final class NashornBottomLinker implements GuardingDynamicLinker, GuardingTypeCo
         final boolean strict = NashornCallSiteDescriptor.isStrict(desc);
         switch (NashornCallSiteDescriptor.getStandardOperation(desc)) {
         case GET:
+            if (operand != null) {
+                final MethodHandle method = NashornBeansLinker.linkExtension(linkRequest, linkerServices, operand);
+                if (method != null) {
+                    return getInvocation(method, linkerServices, desc);
+                }
+            }
             if (NashornCallSiteDescriptor.isOptimistic(desc)) {
                 return adaptThrower(MethodHandles.insertArguments(THROW_OPTIMISTIC_UNDEFINED, 0, NashornCallSiteDescriptor.getProgramPoint(desc)), desc);
             } else if (operand != null) {

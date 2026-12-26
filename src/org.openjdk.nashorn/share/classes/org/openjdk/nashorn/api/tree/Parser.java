@@ -125,6 +125,7 @@ public interface Parser {
      *
      * <dl>
      * <dt>"--const-as-var"</dt><dd>treat "const" declaration as "var"</dd>
+     * <dt>"--keyword-aliases=alias:keyword,..."</dt><dd>recognize additional spellings of keywords</dd>
      * <dt>"-dump-on-error" or "-doe"</dt><dd>dump stack trace on error</dd>
      * <dt>"--empty-statements"</dt><dd>include empty statement nodes</dd>
      * <dt>"--no-syntax-extensions" or "-nse"</dt><dd>disable ECMAScript syntax extensions</dd>
@@ -141,6 +142,9 @@ public interface Parser {
     public static Parser create(final String... options) throws IllegalArgumentException {
         options.getClass();
         for (final String opt : options) {
+            if (opt.startsWith("--keyword-aliases=")) {
+                continue;
+            }
             switch (opt) {
                 case "--const-as-var":
                 case "-dump-on-error":

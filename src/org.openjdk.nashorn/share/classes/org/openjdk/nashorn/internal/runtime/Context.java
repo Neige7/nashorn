@@ -81,6 +81,7 @@ import org.openjdk.nashorn.internal.objects.Global;
 import org.openjdk.nashorn.internal.parser.Parser;
 import org.openjdk.nashorn.internal.runtime.events.RuntimeEvent;
 import org.openjdk.nashorn.internal.runtime.linker.Bootstrap;
+import org.openjdk.nashorn.internal.runtime.linker.JavaExtensions;
 import org.openjdk.nashorn.internal.runtime.logging.DebugLogger;
 import org.openjdk.nashorn.internal.runtime.logging.Loggable;
 import org.openjdk.nashorn.internal.runtime.logging.Logger;
@@ -191,14 +192,15 @@ public final class Context {
                                 final Map<String,byte[]> classBytes, final Map<Integer, FunctionInitializer> initializers,
                                 final Object[] constants, final int compilationId) {
             if (context.codeStore != null) {
-                context.codeStore.store(cacheKey, source, mainClassName, classBytes, initializers, constants, compilationId);
+                context.codeStore.store(context.env._keyword_cache_prefix + cacheKey, source, mainClassName,
+                        classBytes, initializers, constants, compilationId);
             }
         }
 
         @Override
         public StoredScript loadScript(final Source source, final String functionKey) {
             if (context.codeStore != null) {
-                return context.codeStore.load(source, functionKey);
+                return context.codeStore.load(source, context.env._keyword_cache_prefix + functionKey);
             }
             return null;
         }
@@ -434,6 +436,13 @@ public final class Context {
 
     /** Dynamic linker for linking call sites in script code loaded by this context */
     private final DynamicLinker dynamicLinker;
+
+    private final JavaExtensions extensions = new JavaExtensions();
+
+    /** @return the extension methods shared by this context's globals */
+    public JavaExtensions getExtensions() {
+        return extensions;
+    }
 
     /** Current error manager. */
     private final ErrorManager errors;
@@ -1251,7 +1260,7 @@ public final class Context {
         final String cacheKey = useCodeStore ? CodeStore.getCacheKey("script", null) : null;
 
         if (useCodeStore) {
-            storedScript = codeStore.load(source, cacheKey);
+            storedScript = codeStore.load(source, env._keyword_cache_prefix + cacheKey);
         }
 
         if (storedScript == null) {

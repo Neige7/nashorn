@@ -669,7 +669,8 @@ public final class RecompilableScriptFunctionData extends ScriptFunctionData imp
             final int[] continuationEntryPoints) {
         final TypeMap typeMap = typeMap(actualCallSiteType);
         final Type[] paramTypes = typeMap == null ? null : typeMap.getParameterTypes(functionNodeId);
-        final Object typeInformationFile = OptimisticTypesPersistence.getLocationDescriptor(source, functionNodeId, paramTypes);
+        final Object typeInformationFile = OptimisticTypesPersistence.getLocationDescriptor(source,
+                installer.getContext().getEnv()._keyword_cache_prefix, functionNodeId, paramTypes);
         return Compiler.forOnDemandCompilation(
                 getInstallerForNewCode(),
                 functionNode.getSource(),  // source

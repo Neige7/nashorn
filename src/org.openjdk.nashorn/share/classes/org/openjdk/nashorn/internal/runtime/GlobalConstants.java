@@ -439,6 +439,13 @@ public final class GlobalConstants implements Loggable {
 
             log.fine("Starting to look up object value " + name);
             final Object c = find.getObjectValue();
+            // An invalidated constant can survive in a dormant compiled script.
+            // Keep child-loaded host objects in the binding, not in that constant.
+            if (c != null && !(c instanceof ScriptObject) &&
+                    c.getClass().getClassLoader() != GlobalConstants.class.getClassLoader() &&
+                    !ClassCache.isHostClass(c.getClass())) {
+                return null;
+            }
 
             if (log.isEnabled()) {
                 log.fine("Trying to link constant GETTER " + acc + " value = " + c);

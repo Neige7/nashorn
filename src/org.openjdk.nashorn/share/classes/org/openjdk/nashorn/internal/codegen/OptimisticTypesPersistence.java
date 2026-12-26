@@ -119,18 +119,19 @@ public final class OptimisticTypesPersistence {
      * Retrieves an opaque descriptor for the persistence location for a given function. It should be passed
      * to {@link #load(Object)} and {@link #store(Object, Map)} methods.
      * @param source the source where the function comes from
+     * @param prefix the keyword configuration of the compiling environment
      * @param functionId the unique ID number of the function within the source
      * @param paramTypes the types of the function parameters (as persistence is per parameter type
      * specialization).
      * @return an opaque descriptor for the persistence location. Can be null if persistence is disabled.
      */
-    public static Object getLocationDescriptor(final Source source, final int functionId, final Type[] paramTypes) {
+    public static Object getLocationDescriptor(final Source source, final String prefix, final int functionId, final Type[] paramTypes) {
         if(cacheDir == null) {
             return null;
         }
         final StringBuilder b = new StringBuilder(48);
         // Base64-encode the digest of the source, and append the function id.
-        b.append(source.getDigest()).append('-').append(functionId);
+        b.append(source.getDigest()).append('-').append(prefix).append(functionId);
         // Finally, if this is a parameter-type specialized version of the function, add the parameter types
         // to the file name.
         if(paramTypes != null && paramTypes.length > 0) {
@@ -154,7 +155,7 @@ public final class OptimisticTypesPersistence {
     /**
      * Stores the map of optimistic types for a given function.
      * @param locationDescriptor the opaque persistence location descriptor, retrieved by calling
-     * {@link #getLocationDescriptor(Source, int, Type[])}.
+     * {@link #getLocationDescriptor(Source, String, int, Type[])}.
      * @param optimisticTypes the map of optimistic types.
      */
     public static void store(final Object locationDescriptor, final Map<Integer, Type> optimisticTypes) {
@@ -187,7 +188,7 @@ public final class OptimisticTypesPersistence {
     /**
      * Loads the map of optimistic types for a given function.
      * @param locationDescriptor the opaque persistence location descriptor, retrieved by calling
-     * {@link #getLocationDescriptor(Source, int, Type[])}.
+     * {@link #getLocationDescriptor(Source, String, int, Type[])}.
      * @return the map of optimistic types, or null if persisted type information could not be retrieved.
      */
     @SuppressWarnings("resource")

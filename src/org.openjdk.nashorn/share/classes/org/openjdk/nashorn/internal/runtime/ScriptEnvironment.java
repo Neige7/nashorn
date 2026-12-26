@@ -36,6 +36,7 @@ import java.util.TimeZone;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import org.openjdk.nashorn.internal.codegen.Namespace;
+import org.openjdk.nashorn.internal.parser.TokenLookup;
 import org.openjdk.nashorn.internal.runtime.linker.NashornCallSiteDescriptor;
 import org.openjdk.nashorn.internal.runtime.options.KeyValueOption;
 import org.openjdk.nashorn.internal.runtime.options.LoggingOption;
@@ -79,6 +80,12 @@ public final class ScriptEnvironment {
 
     /** Accept "const" keyword and treat it as variable. Interim feature */
     public final boolean _const_as_var;
+
+    /** Optional, per-engine keyword aliases. */
+    public final TokenLookup.Aliases _keyword_aliases;
+
+    /** Distinguish scripts compiled under different alias configurations on disk. */
+    public final String _keyword_cache_prefix;
 
     /** Accumulated callsite flags that will be used when bootstrapping script callsites */
     public final int     _callsite_flags;
@@ -354,6 +361,11 @@ public final class ScriptEnvironment {
         } else {
             throw new RuntimeException("Unsupported language: " + language);
         }
+
+        final String aliases = options.getString("keyword.aliases");
+        _keyword_aliases = aliases == null ? null : new TokenLookup.Aliases(aliases);
+        _keyword_cache_prefix = aliases == null ? "" : Source.sourceFor("keywords",
+                _es6 + ":" + _const_as_var + ":" + _strict + ":" + aliases).getDigest() + '-';
 
         String dir = null;
         String func = null;
