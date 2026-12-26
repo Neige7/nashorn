@@ -219,7 +219,7 @@ final class NashornBottomLinker implements GuardingDynamicLinker, GuardingTypeCo
     @Override
     public GuardedInvocation convertToType(final Class<?> sourceType, final Class<?> targetType, final Supplier<MethodHandles.Lookup> lookupSupplier) {
         final GuardedInvocation gi = convertToTypeNoCast(targetType);
-        return gi == null ? null : gi.asType(MH.type(targetType, sourceType));
+        return gi == null ? null : Bootstrap.adaptConverter(gi, MH.type(targetType, sourceType));
     }
 
     /**

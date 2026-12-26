@@ -1367,7 +1367,7 @@ public enum JSType {
 
         final int l = src.length;
         final Object dst = Array.newInstance(componentType, l);
-        final MethodHandle converter = Bootstrap.getLinkerServices().getTypeConverter(Object.class, componentType);
+        final MethodHandle converter = Bootstrap.getTypeConverter(Object.class, componentType);
         try {
             for (int i = 0; i < src.length; i++) {
                 Array.set(dst, i, invoke(converter, src[i]));

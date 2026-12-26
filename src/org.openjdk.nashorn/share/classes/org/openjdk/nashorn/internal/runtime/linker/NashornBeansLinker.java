@@ -296,7 +296,9 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
 
         @Override
         public MethodHandle getTypeConverter(final Class<?> sourceType, final Class<?> targetType) {
-            return linkerServices.getTypeConverter(sourceType, targetType);
+            final MethodHandle converter = linkerServices.getTypeConverter(sourceType, targetType);
+            Bootstrap.releaseIdentity(sourceType, targetType);
+            return converter;
         }
 
         @Override

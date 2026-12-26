@@ -86,7 +86,8 @@ final class NashornPrimitiveLinker implements TypeBasedGuardingDynamicLinker, Gu
             return null;
         }
 
-        return new GuardedInvocation(mh, canLinkTypeStatic(sourceType) ? null : GUARD_PRIMITIVE).asType(mh.type().changeParameterType(0, sourceType));
+        return Bootstrap.adaptConverter(new GuardedInvocation(mh, canLinkTypeStatic(sourceType) ? null : GUARD_PRIMITIVE),
+                mh.type().changeParameterType(0, sourceType));
     }
 
     /**

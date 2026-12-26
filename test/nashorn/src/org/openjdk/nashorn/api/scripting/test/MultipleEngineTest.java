@@ -86,13 +86,13 @@ public class MultipleEngineTest {
         }
     }
 
-    private static final String PLUGIN_SCRIPT =
+    private static final String PLUGIN_SETUP =
             "var P = Java.type('" + Person.class.getName() + "');" +
             "var Host = Java.type('" + SharedObject.class.getName() + "');" +
             "var Handler = Java.type('" + WindowEventHandler.class.getName() + "');" +
             "var person = new P(21); var host = new Host();" +
-            "var callback = new Handler(function() { return host.overloadedMethod(person) === 42 });" +
-            "callback.loaded()";
+            "var callback = new Handler(function() { return host.overloadedMethod(person) === 42 });";
+    private static final String PLUGIN_SCRIPT = PLUGIN_SETUP + "callback.loaded()";
 
     @Test
     public void pluginClassIsolation() throws Exception {
@@ -115,14 +115,14 @@ public class MultipleEngineTest {
     }
 
     // Keep all strong references to the retiring plugin in this stack frame.
-    private static WeakReference<ClassLoader> runPlugin(final ReferenceQueue<ClassLoader> queue) throws Exception {
+    private static WeakReference<ClassLoader> runPlugin(final ReferenceQueue<ClassLoader> queue, final String expression) throws Exception {
         final PluginLoader loader = new PluginLoader();
         final Thread thread = Thread.currentThread();
         final ClassLoader previous = thread.getContextClassLoader();
         try {
             thread.setContextClassLoader(loader);
             final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine();
-            final CompiledScript script = ((Compilable)engine).compile(PLUGIN_SCRIPT);
+            final CompiledScript script = ((Compilable)engine).compile(PLUGIN_SETUP + expression);
             assertEquals(script.eval(), true);
             assertSame(engine.get("person").getClass().getClassLoader(), loader);
             return new WeakReference<>(loader, queue);
@@ -153,14 +153,21 @@ public class MultipleEngineTest {
     public static void main(final String[] args) throws Exception {
         final ScriptEngine live = new NashornScriptEngineFactory().getScriptEngine(new PluginLoader());
         assertEquals(live.eval(PLUGIN_SCRIPT), true);
+        // Check the last linked plugin before any subsequent adaptation can evict it.
+        checkUnload("callback.loaded()");
+        checkUnload("host.overloadedMethod(person) === 42");
+        checkUnload("Java.to([person], P.class.getName() + '[]')[0] === person");
+        assertEquals(live.eval("callback.loaded()"), true);
+    }
+
+    private static void checkUnload(final String expression) throws Exception {
         final ReferenceQueue<ClassLoader> queue = new ReferenceQueue<>();
-        final WeakReference<ClassLoader> retired = runPlugin(queue);
+        final WeakReference<ClassLoader> retired = runPlugin(queue, expression);
         Reference<? extends ClassLoader> collected = null;
         for (int i = 0; i < 40 && collected == null; i++) {
             System.gc();
             collected = queue.remove(100);
         }
-        assertSame(collected, retired, "Plugin loader was not collected within the GC budget");
-        assertEquals(live.eval("callback.loaded()"), true);
+        assertSame(collected, retired, "Plugin loader was not collected after " + expression);
     }
 }

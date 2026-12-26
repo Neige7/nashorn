@@ -27,7 +27,6 @@ package org.openjdk.nashorn.api.scripting;
 
 import java.lang.invoke.MethodHandle;
 import jdk.dynalink.beans.StaticClass;
-import jdk.dynalink.linker.LinkerServices;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
@@ -169,9 +168,8 @@ public final class ScriptUtils {
             throw new IllegalArgumentException("type expected");
         }
 
-        final LinkerServices linker = Bootstrap.getLinkerServices();
         final Object objToConvert = unwrap(obj);
-        final MethodHandle converter = linker.getTypeConverter(objToConvert.getClass(), clazz);
+        final MethodHandle converter = Bootstrap.getTypeConverter(objToConvert.getClass(), clazz);
         if (converter == null) {
             // no supported conversion!
             throw new UnsupportedOperationException("conversion not supported");

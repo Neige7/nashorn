@@ -106,11 +106,12 @@ final class NashornLinker implements TypeBasedGuardingDynamicLinker, GuardingTyp
 
     @Override
     public GuardedInvocation convertToType(final Class<?> sourceType, final Class<?> targetType, final Supplier<MethodHandles.Lookup> lookupSupplier) throws Exception {
+        Bootstrap.releaseIdentity(sourceType, targetType);
         GuardedInvocation gi = convertToTypeNoCast(sourceType, targetType, lookupSupplier);
         if(gi == null) {
             gi = getSamTypeConverter(sourceType, targetType, lookupSupplier);
         }
-        return gi == null ? null : gi.asType(MH.type(targetType, sourceType));
+        return gi == null ? null : Bootstrap.adaptConverter(gi, MH.type(targetType, sourceType));
     }
 
     /**

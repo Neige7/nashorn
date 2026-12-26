@@ -197,7 +197,7 @@ abstract class ArrayFilter extends ArrayData {
     }
 
     static Object convertUndefinedValue(final Class<?> targetType) {
-        return invoke(Bootstrap.getLinkerServices().getTypeConverter(Undefined.class, targetType),
+        return invoke(Bootstrap.getTypeConverter(Undefined.class, targetType),
                 ScriptRuntime.UNDEFINED);
     }
 }

@@ -69,6 +69,11 @@ public final class Bootstrap {
 
     private static final MethodHandle VOID_TO_OBJECT = MH.constant(Object.class, ScriptRuntime.UNDEFINED);
 
+    // Old JDKs keep the last asType adaptation strongly, even if the new
+    // signature introduces a class from an otherwise unreachable loader.
+    private static final boolean LEGACY_AS_TYPE = Double.parseDouble(System.getProperty("java.specification.version")) < 21;
+    private static final MethodType SAFE_IDENTITY_TYPE = MethodType.methodType(Object.class, String.class);
+
     private static final BeansLinker beansLinker = new BeansLinker(Bootstrap::createMissingMemberHandler);
     private static final GuardingDynamicLinker[] prioritizedLinkers;
     private static final GuardingDynamicLinker[] fallbackLinkers;
@@ -93,6 +98,46 @@ public final class Bootstrap {
 
     // do not create me!!
     private Bootstrap() {
+    }
+
+    private static boolean isApplicationType(final Class<?> type) {
+        final ClassLoader loader = type.getClassLoader();
+        return loader != null && loader != ClassLoader.getSystemClassLoader();
+    }
+
+    // Dynalink adapts the VM-wide Object identity handle before consulting
+    // converter factories, and again for a direct cast with no converter.
+    // Displace that single cached adaptation with a bootstrap-only signature.
+    static void releaseIdentity(final Class<?> source, final Class<?> target) {
+        if (LEGACY_AS_TYPE && (isApplicationType(source) || isApplicationType(target))) {
+            MethodHandles.identity(Object.class).asType(SAFE_IDENTITY_TYPE);
+        }
+    }
+
+    /**
+     * Obtain a converter without retaining its signature in the shared identity handle.
+     * @param source source type
+     * @param target target type
+     * @return the type converter
+     */
+    public static MethodHandle getTypeConverter(final Class<?> source, final Class<?> target) {
+        final MethodHandle converter = getLinkerServices().getTypeConverter(source, target);
+        releaseIdentity(source, target);
+        return converter;
+    }
+
+    static GuardedInvocation adaptConverter(final GuardedInvocation converter, final MethodType type) {
+        if (LEGACY_AS_TYPE && (isApplicationType(type.parameterType(0)) || isApplicationType(type.returnType()))) {
+            // Adapt private copies, leaving the shared converter and guard untouched.
+            final MethodHandle guard = converter.getGuard();
+            return converter.replaceMethods(privateHandle(converter.getInvocation()),
+                    guard == null ? null : privateHandle(guard)).asType(type);
+        }
+        return converter.asType(type);
+    }
+
+    private static MethodHandle privateHandle(final MethodHandle handle) {
+        return MethodHandles.exactInvoker(handle.type()).bindTo(handle);
     }
 
     /**
