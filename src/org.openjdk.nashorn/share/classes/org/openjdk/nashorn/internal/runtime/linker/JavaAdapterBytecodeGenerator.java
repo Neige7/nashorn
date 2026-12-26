@@ -226,10 +226,10 @@ final class JavaAdapterBytecodeGenerator {
     private final String superClassName;
     // Binary name of the generated class.
     private final String generatedClassName;
-    private final Set<String> abstractMethodNames = new HashSet<>();
     private final String samName;
     private final Set<MethodInfo> finalMethods = new HashSet<>(EXCLUDED);
-    private final Map<MethodInfo, Class<?>[]> methodInfos = new HashMap<>();
+    // Equal signatures can have different declaring interfaces. The value is the selected declaration.
+    private final Map<MethodInfo, MethodInfo> methodInfos = new HashMap<>();
     private final boolean autoConvertibleFromFunction;
 
     private final ClassWriter cw;
@@ -268,6 +268,13 @@ final class JavaAdapterBytecodeGenerator {
 
         gatherMethods(superClass);
         gatherMethods(interfaces);
+        // A subinterface can provide a default or redeclare a default as abstract.
+        final Set<String> abstractMethodNames = new HashSet<>();
+        for (final MethodInfo mi : methodInfos.values()) {
+            if (Modifier.isAbstract(mi.method.getModifiers())) {
+                abstractMethodNames.add(mi.getName());
+            }
+        }
         if (abstractMethodNames.size() == 1) {
             samName = abstractMethodNames.iterator().next();
             generateField(CALL_THIS_FIELD_NAME, OBJECT_TYPE_DESCRIPTOR);
@@ -559,15 +566,11 @@ final class JavaAdapterBytecodeGenerator {
         mv.visitEnd();
     }
 
-    /**
-     * Encapsulation of the information used to generate methods in the adapter classes. Basically, a wrapper around the
-     * reflective Method object, a cached MethodType, and the name of the field in the adapter class that will hold the
-     * method handle serving as the implementation of this method in adapter instances.
-     *
-     */
+    /** A declaration and the exceptions permitted by all declarations of its JVM signature. */
     private static class MethodInfo {
         private final Method method;
         private final MethodType type;
+        private Class<?>[] exceptions;
 
         private MethodInfo(final Class<?> clazz, final String name, final Class<?>... argTypes) throws NoSuchMethodException {
             this(clazz.getDeclaredMethod(name, argTypes));
@@ -576,6 +579,17 @@ final class JavaAdapterBytecodeGenerator {
         private MethodInfo(final Method method) {
             this.method = method;
             this.type   = MH.type(method.getReturnType(), method.getParameterTypes());
+            this.exceptions = method.getExceptionTypes();
+        }
+
+        private MethodInfo merge(final MethodInfo other) {
+            // Class declarations are visited first and win over interface defaults.
+            // Keep the existing order for unrelated interfaces.
+            final Class<?> owner = method.getDeclaringClass();
+            final MethodInfo selected = owner.isInterface() && owner.isAssignableFrom(other.method.getDeclaringClass())
+                    ? other : this;
+            selected.exceptions = intersectExceptions(exceptions, other.exceptions);
+            return selected;
         }
 
         @Override
@@ -584,7 +598,6 @@ final class JavaAdapterBytecodeGenerator {
         }
 
         private boolean equals(final MethodInfo other) {
-            // Only method name and type are used for comparison; method handle field name is not.
             return getName().equals(other.getName()) && type.equals(other.type);
         }
 
@@ -599,7 +612,9 @@ final class JavaAdapterBytecodeGenerator {
     }
 
     private void generateMethods() {
-        methodInfos.forEach(this::generateMethod);
+        for (final MethodInfo mi : methodInfos.values()) {
+            generateMethod(mi);
+        }
     }
 
     /**
@@ -623,10 +638,10 @@ final class JavaAdapterBytecodeGenerator {
      * is wrapped into a {@link RuntimeException} and the runtime exception is
      * thrown.
      * @param mi the method info describing the method to be generated.
-     * @param exceptions exceptions permitted by all declarations of this method.
      */
-    private void generateMethod(final MethodInfo mi, final Class<?>[] exceptions) {
+    private void generateMethod(final MethodInfo mi) {
         final Method method = mi.method;
+        final Class<?>[] exceptions = mi.exceptions;
         final String[] exceptionNames = getExceptionNames(exceptions);
         final MethodType type = mi.type;
         final String methodDesc = type.toMethodDescriptorString();
@@ -985,7 +1000,7 @@ final class JavaAdapterBytecodeGenerator {
     }
 
     private void generateSuperMethods() {
-        for(final MethodInfo mi: methodInfos.keySet()) {
+        for(final MethodInfo mi: methodInfos.values()) {
             if(!Modifier.isAbstract(mi.method.getModifiers())) {
                 generateSuperMethod(mi);
             }
@@ -1117,13 +1132,7 @@ final class JavaAdapterBytecodeGenerator {
                     if (Modifier.isFinal(m) || isCallerSensitive(typeMethod)) {
                         finalMethods.add(mi);
                     } else if (!finalMethods.contains(mi)) {
-                        final Class<?>[] exceptions = typeMethod.getExceptionTypes();
-                        final Class<?>[] previous = methodInfos.putIfAbsent(mi, exceptions);
-                        if (previous != null) {
-                            methodInfos.put(mi, intersectExceptions(previous, exceptions));
-                        } else if (Modifier.isAbstract(m)) {
-                            abstractMethodNames.add(mi.getName());
-                        }
+                        methodInfos.merge(mi, mi, MethodInfo::merge);
                     }
                 }
             }

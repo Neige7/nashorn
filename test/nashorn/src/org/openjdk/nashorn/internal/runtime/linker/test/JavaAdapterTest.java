@@ -337,6 +337,95 @@ public class JavaAdapterTest {
 
     public interface DerivedSupplier extends IntSupplierWithDefault {}
 
+    public interface ChildSupplier extends IntSupplierWithDefault {
+        @Override default int get() { return 43; }
+    }
+
+    public interface RequiredSupplier extends ChildSupplier {
+        @Override int get();
+    }
+
+    public interface RestoredSupplier extends RequiredSupplier {
+        @Override default int get() { return 44; }
+    }
+
+    public static class InheritsDefault implements IntSupplierWithDefault {}
+    public static class InheritsChild extends InheritsDefault implements ChildSupplier {}
+    public static class BothSuppliers implements IntSupplierWithDefault, ChildSupplier {}
+
+    public static class DeclaresMethod implements IntSupplierWithDefault {
+        @Override public int get() { return 45; }
+    }
+
+    @Test
+    public static void testMostSpecificDefault() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Parent", IntSupplierWithDefault.class);
+        e.put("Child", ChildSupplier.class);
+        e.put("Sibling", DerivedSupplier.class);
+        final int expected = new BothSuppliers().get();
+        for (final String types : new String[]{"Parent.static, Child.static", "Child.static, Parent.static",
+                "Sibling.static, Child.static", "Child.static, Sibling.static"}) {
+            final IntSupplierWithDefault supplier = (IntSupplierWithDefault)e.eval(
+                    "var Ext = Java.extend(" + types + "), impl = {}, obj = new Ext(impl); obj");
+            Assert.assertEquals(supplier.get(), expected, types);
+            e.eval("impl.get = function(){return Java.super(obj).get() + 10}");
+            Assert.assertEquals(supplier.get(), expected + 10, types);
+            e.eval("delete impl.get");
+            Assert.assertEquals(supplier.get(), expected, types);
+            final IntSupplierWithDefault shared = (IntSupplierWithDefault)e.eval(
+                    "new (Java.extend(" + types + ", {}))()");
+            Assert.assertEquals(shared.get(), expected, types);
+        }
+    }
+
+    @Test
+    public static void testInheritedDefaultAndClassPriority() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Child", ChildSupplier.class);
+        e.put("Base", InheritsDefault.class);
+        e.put("Concrete", DeclaresMethod.class);
+        final InheritsDefault inherited = (InheritsDefault)e.eval(
+                "var obj = new (Java.extend(Base.static, Child.static))({}); obj");
+        Assert.assertEquals(inherited.get(), new InheritsChild().get());
+        Assert.assertEquals(e.eval("Java.super(obj).get()"), new InheritsChild().get());
+        final DeclaresMethod concrete = (DeclaresMethod)e.eval(
+                "var obj = new (Java.extend(Child.static, Concrete.static))({}); obj");
+        Assert.assertEquals(concrete.get(), new DeclaresMethod().get());
+        Assert.assertEquals(e.eval("Java.super(obj).get()"), new DeclaresMethod().get());
+    }
+
+    @Test
+    public static void testReabstractedDefault() throws ScriptException {
+        final ScriptEngine e = createEngine();
+        e.put("Child", ChildSupplier.class);
+        e.put("Required", RequiredSupplier.class);
+        e.put("Restored", RestoredSupplier.class);
+        for (final String types : new String[]{"Child.static, Required.static", "Required.static, Child.static"}) {
+            final RequiredSupplier empty = (RequiredSupplier)e.eval(
+                    "var Ext = Java.extend(" + types + "), obj = new Ext({}); obj");
+            try {
+                empty.get();
+                Assert.fail("The subinterface redeclares get as abstract");
+            } catch (final UnsupportedOperationException expected) {
+                Assert.assertNull(Context.getGlobal());
+            }
+            Assert.assertEquals(e.eval("typeof Java.super(obj).get"), "undefined");
+            final RequiredSupplier sam = (RequiredSupplier)e.eval("new Ext(function(){return 50})");
+            Assert.assertEquals(sam.get(), 50);
+            final RestoredSupplier restored = (RestoredSupplier)e.eval(
+                    "new (Java.extend(" + types + ", Restored.static))({})");
+            Assert.assertEquals(restored.get(), 44);
+        }
+        // Once get() has a default again, run() is the only abstract method.
+        final Runnable action = (Runnable)e.eval(
+                "var runs = 0; new (Java.extend(Required.static, Restored.static, java.lang.Runnable))(" +
+                "function(){runs++})");
+        action.run();
+        Assert.assertEquals(e.eval("runs === 1"), true);
+        Assert.assertEquals(((RestoredSupplier)action).get(), 44);
+    }
+
     @Test
     public static void testInheritedDefaultAndSuper() throws ScriptException {
         final ScriptEngine e = createEngine();
