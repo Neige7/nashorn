@@ -109,20 +109,28 @@ final class TypeConverterFactory {
      * only be ones that can be subjected to method invocation conversions. Can be null, in which case no
      * custom strategy is employed.
      */
-    TypeConverterFactory(final Iterable<? extends GuardingTypeConverterFactory> factories,
+    TypeConverterFactory(final List<GuardingTypeConverterFactory> factories,
             final MethodTypeConversionStrategy autoConversionStrategy) {
-        final List<GuardingTypeConverterFactory> l = new LinkedList<>();
+        this.autoConversionStrategy = autoConversionStrategy;
+        if (factories.isEmpty()) {
+            // With no language conversions only the adapted identity needs a cache.
+            comparators = new ConversionComparator[0];
+            converterMap = null;
+            canConvert = null;
+            converterIdentityMap = BiClassValue.computing((sourceType, targetType) ->
+                    adaptIdentity(MethodType.methodType(targetType, sourceType)));
+            return;
+        }
+
         final List<ConversionComparator> c = new LinkedList<>();
         for(final GuardingTypeConverterFactory factory: factories) {
-            l.add(factory);
             if(factory instanceof ConversionComparator) {
                 c.add((ConversionComparator)factory);
             }
         }
         this.comparators = c.toArray(new ConversionComparator[0]);
-        this.autoConversionStrategy = autoConversionStrategy;
 
-        final GuardingTypeConverterFactory[] afactories = l.toArray(new GuardingTypeConverterFactory[0]);
+        final GuardingTypeConverterFactory[] afactories = factories.toArray(new GuardingTypeConverterFactory[0]);
         final BiClassValue<MethodHandle> converterMap = BiClassValue.computing(
             (sourceType, targetType) -> createConverter(sourceType, targetType, afactories));
 
@@ -230,7 +238,17 @@ final class TypeConverterFactory {
      * @return true if there can be a conversion, false if there can not.
      */
     boolean canConvert(final Class<?> from, final Class<?> to) {
-        return canAutoConvert(from, to) || canConvert.get(from, to);
+        if (canAutoConvert(from, to)) {
+            return true;
+        }
+        if (canConvert != null) {
+            return canConvert.get(from, to);
+        }
+        if (from == void.class) {
+            // Preserve the parameter validation normally performed by createConverter.
+            MethodType.methodType(to, from);
+        }
+        return false;
     }
 
     /**
@@ -277,6 +295,9 @@ final class TypeConverterFactory {
     }
 
     /*private*/ static MethodHandle getTypeConverterNull(final Class<?> sourceType, final Class<?> targetType, final BiClassValue<MethodHandle> converterMap) {
+        if (converterMap == null) {
+            return null;
+        }
         try {
             return getCacheableTypeConverterNull(sourceType, targetType, converterMap);
         } catch(final NotCacheableConverter e) {
@@ -324,14 +345,20 @@ final class TypeConverterFactory {
 
     /*private*/ static MethodHandle createConverter(final Class<?> sourceType, final Class<?> targetType, GuardingTypeConverterFactory[] factories) {
         final MethodType type = MethodType.methodType(targetType, sourceType);
-        final MethodHandle identity = adaptIdentity(type);
-        MethodHandle last = identity;
+        MethodHandle identity = null;
+        MethodHandle last = null;
 
         final LookupSupplier lookupSupplier = new LookupSupplier();
         try {
             for(int i = factories.length; i-- > 0;) {
                 final GuardedInvocation next = factories[i].convertToType(sourceType, targetType, lookupSupplier);
                 if(next != null) {
+                    // A miss only needs the sentinel. getTypeConverter adapts the
+                    // identity itself, and asType/canConvert don't need it at all.
+                    if (last == null) {
+                        identity = adaptIdentity(type);
+                        last = identity;
+                    }
                     last = next.compose(last);
                 }
             }

@@ -210,7 +210,7 @@ public class MultipleEngineTest {
         final LinkerServices services = factory.createLinker().getLinkerServices();
         final Class<?> liveType = live.get("person").getClass();
         final MethodHandle liveCast = services.getTypeConverter(Object.class, liveType);
-        awaitUnload(queue, cachePluginCast(queue, services), "cached plugin converter");
+        awaitUnload(queue, cachePluginCast(queue, services, liveType), "cached plugin converter");
         assertSame(services.getTypeConverter(Object.class, liveType), liveCast);
         awaitUnload(queue, runBundledEngine(queue), "bundled engine");
         final NashornScriptEngine engine = (NashornScriptEngine)live;
@@ -241,7 +241,7 @@ public class MultipleEngineTest {
     }
 
     private static WeakReference<ClassLoader> cachePluginCast(final ReferenceQueue<ClassLoader> queue,
-            final LinkerServices services) throws Exception {
+            final LinkerServices services, final Class<?> liveType) throws Exception {
         final PluginLoader retiring = new PluginLoader();
         final Class<?> type = retiring.loadClass(Person.class.getName());
         final MethodHandle cast = services.getTypeConverter(Object.class, type);
@@ -250,6 +250,13 @@ public class MultipleEngineTest {
         final MethodHandle reverse = services.getTypeConverter(type, Object.class);
         assertSame(reverse.type().parameterType(0), type);
         assertSame(services.getTypeConverter(type, Object.class), reverse);
+        // Warm both ordinary maps and cross two unrelated loaders with the same binary name.
+        final MethodHandle fromHost = services.getTypeConverter(java.io.Serializable.class, type);
+        final MethodHandle toHost = services.getTypeConverter(type, java.io.Serializable.class);
+        assertSame(services.getTypeConverter(java.io.Serializable.class, type), fromHost);
+        assertSame(services.getTypeConverter(type, java.io.Serializable.class), toHost);
+        assertSame(services.getTypeConverter(liveType, type).type().returnType(), type);
+        assertSame(services.getTypeConverter(type, liveType).type().returnType(), liveType);
         return new WeakReference<>(retiring, queue);
     }
 

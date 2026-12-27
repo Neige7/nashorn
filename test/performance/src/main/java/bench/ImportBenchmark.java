@@ -38,10 +38,13 @@ public class ImportBenchmark {
         if (plugin != null && engine.getClass().getClassLoader() != plugin) {
             throw new IllegalStateException("The host loaded the plugin engine");
         }
+        prepare(params.getBenchmark().substring(params.getBenchmark().lastIndexOf('.') + 1), engine);
+    }
+
+    void prepare(String name, ScriptEngine engine) throws Exception {
         if (!engine.getFactory().getEngineVersion().equals(System.getProperty("engine.version"))) {
             throw new IllegalStateException("Unexpected engine: " + engine.getFactory().getEngineVersion());
         }
-        String name = params.getBenchmark().substring(params.getBenchmark().lastIndexOf('.') + 1);
         int count = name.endsWith("64") ? 64 : 1;
         boolean compat = !name.startsWith("importer");
         boolean classes = name.contains("Class");

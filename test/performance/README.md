@@ -34,6 +34,8 @@
 
 [15.11.1 缓存类型转换、Java.super 和 JDK 8 编译脚本预热](results/tuning.md)
 
+[15.11.2 首次转换分配、JDK 8 扩展调用及 JDK 8 和 21 动态导入](results/firstcast.md)
+
 基准工具用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表。与历史结果对照时请用同一套基准重新测量双方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar` 后，可切换至任一测试 JDK。所有版本都使用 `working`。复测 15.10.5 等旧快照的独立兼容包时，在快照目录额外执行 `jar-java8`，再给该提交哈希追加 `-java8`。
@@ -193,6 +195,44 @@ for i in 1 2 3 4; do
     "$JAVA_HOME/bin/jfr" print --events jdk.ObjectAllocationSample --stack-depth 16 jfr$i/*/profile.jfr >jfr$i.txt
 done
 ```
+
+## 15.11.2 首次转换与动态导入复跑
+
+先按下一节编译链接器基准。以下命令从项目根目录运行。分段分配探针使用 JDK 21 编译，运行时切换到目标 JDK。测旧主线时也要像下一节那样替换链接器命名空间、编译目标和运行类路径。
+
+```bash
+javac --release 8 -proc:none -cp "$cp" -d build/perf/converters test/performance/dynalink/ConversionAllocation.java
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/converters;$cp" bench.ConversionAllocation
+java -cp "build/perf/converters;$cp" -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker \
+    org.openjdk.jmh.Main -prof gc -f 3 -wi 7 -w 400ms -i 7 -r 350ms \
+    '^bench[.].+[.](firstCast|firstPluginCast|createLinker|cachedCast|cachedPluginCast|cachedUpcast|linkOnly|relink)$'
+
+# 普通类路径下分解 64 包动态未命中的耗时
+host='build/perf/harness/classes;build/perf/harness/dependency/*;build/nashorn/dependencies/9.11.1/*'
+engine='build/nashorn/dist/nashorn.jar'
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "$host;$engine" -Dengine.version=15.11.2 bench.ImportProfile
+
+# 独立插件模式由子加载器加载引擎
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "$host" -Dengine.version=15.11.2 \
+    -Dimport.plugin.jar="$engine" bench.ImportProfile
+java -cp "$host" -Dengine.version=15.11.2 -Dimport.plugin.jar="$engine" \
+    org.openjdk.jmh.Main -foe true -prof gc -f 4 -wi 10 -w 800ms -i 9 -r 500ms '.*[.]importerMiss64$'
+
+# JDK 8 常规类路径，扩展类、重载、Java 回调和导入
+java -cp "$host;$engine" -Dengine.version=15.11.2 org.openjdk.jmh.Main -foe true -prof gc \
+    -f 4 -wi 10 -w 800ms -i 9 -r 500ms '.*[.](scriptExtensionClass|scriptExtensionOverloaded|extensionClass|importerMiss64|importerCallback64)$'
+
+# 单独记录 JDK 8 单参脚本回调的编译事件，每个进程使用不同的日志文件
+java -cp "$host;$engine" -Dengine.version=15.11.2 org.openjdk.jmh.Main -foe true -prof gc \
+    -f 1 -wi 8 -w 600ms -i 7 -r 400ms -jvmArgsPrepend -XX:+UnlockDiagnosticVMOptions \
+    -jvmArgsPrepend -XX:+LogCompilation -jvmArgsPrepend -XX:LogFile=extension-%p.xml '.*[.]scriptExtensionClass$'
+```
+
+`ConversionAllocation` 每行是 128 次操作的字节总数，已扣除分配计数器自身开销。应用类和插件类分别从 `Object` 及 `Serializable` 转换。`custom=true` 表示安装了返回空结果的转换器工厂。导入探针检查两种名称的查询次数，以纳秒报告整批脚本和委托给实际加载器的耗时。用 JMH 测固定导入集合时，在 Java 命令中加入 `-Dnashorn.args=--cache-import-misses`，不要对检查动态查询次数的探针启用该选项。
+
+报告中的多进程对照每次使用 `-f 1`，按轮次切换版本的执行顺序。上面的多 fork 命令便于复测单个版本。
+
+编译日志中筛选 `compiler='C2'` 且 `compile_kind` 非 `osr` 的 `nmethod`，按 `compile_id` 关联 `task`。脚本循环取生成脚本的 `L:1` 方法，回调取任务内包含 `inc` 的方法。分别统计 `inline_success` 和 `inline_fail`，运行时退优化只统计有 `thread` 属性且属于这些编译 ID 的 `uncommon_trap`。编译日志与逃逸分析开关仅用于单独诊断。
 
 ## 15.11.1 复跑
 

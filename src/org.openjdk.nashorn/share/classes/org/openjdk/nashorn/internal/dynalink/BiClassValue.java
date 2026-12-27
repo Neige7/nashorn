@@ -32,7 +32,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.Objects;
 import java.util.function.BiFunction;
-import java.util.function.Function;
 import org.openjdk.nashorn.internal.runtime.ClassCache;
 import org.openjdk.nashorn.internal.dynalink.internal.AccessControlContextFactory;
 
@@ -89,8 +88,9 @@ final class BiClassValue<T> {
      * @param <T> the type of the values
      */
     private static final class BiClassValues<T> {
-        private final ConcurrentMap<Class<?>, T> forward = new ConcurrentHashMap<>();
-        private final ConcurrentMap<Class<?>, T> reverse = new ConcurrentHashMap<>();
+        // Object conversions need neither map. Other pairs only populate one direction.
+        private volatile ConcurrentMap<Class<?>, T> forward;
+        private volatile ConcurrentMap<Class<?>, T> reverse;
         private volatile T fromObject;
         private volatile T toObject;
 
@@ -120,29 +120,33 @@ final class BiClassValue<T> {
         }
 
         T getForwardValue(final Class<?> c) {
-            return forward.get(c);
+            final ConcurrentMap<Class<?>, T> map = forward;
+            return map == null ? null : map.get(c);
         }
 
         T getReverseValue(final Class<?> c) {
-            return reverse.get(c);
+            final ConcurrentMap<Class<?>, T> map = reverse;
+            return map == null ? null : map.get(c);
         }
 
-        private T compute(final ConcurrentMap<Class<?>, T> map, final Class<?> c, final Function<Class<?>, T> compute) {
-            // Linkage can re-enter conversion. Never hold a map lock across user code.
-            final T value = compute.apply(c);
+        synchronized T cache(final Class<?> c, final T value, final RetentionDirection direction) {
             if (value == null) {
                 return null;
             }
+            final ConcurrentMap<Class<?>, T> map;
+            if (direction == RetentionDirection.FORWARD) {
+                if (forward == null) {
+                    forward = new ConcurrentHashMap<>();
+                }
+                map = forward;
+            } else {
+                if (reverse == null) {
+                    reverse = new ConcurrentHashMap<>();
+                }
+                map = reverse;
+            }
             final T prior = map.putIfAbsent(c, value);
             return prior == null ? value : prior;
-        }
-
-        T computeForward(final Class<?> c, Function<Class<?>, T> compute) {
-            return compute(forward, c, compute);
-        }
-
-        T computeReverse(final Class<?> c, Function<Class<?>, T> compute) {
-            return compute(reverse, c, compute);
         }
     }
 
@@ -189,14 +193,15 @@ final class BiClassValue<T> {
             return v2;
         }
 
-        // Value is uncached, compute it and cache if possible.
-        switch (getRetentionDirection(c1, c2)) {
+        // Linking can re-enter conversion. Always compute before taking any map lock.
+        final RetentionDirection direction = getRetentionDirection(c1, c2);
+        switch (direction) {
             case FORWARD:
                 // loader of c1 can see loader of c2, store value for (c1, c2) in cv1's forward map
-                return cv1.computeForward(c2, cy -> compute.apply(c1, cy));
+                return cv1.cache(c2, compute.apply(c1, c2), direction);
             case REVERSE:
                 // loader of c2 can see loader of c1, store value for (c1, c2) in cv2's reverse map
-                return cv2.computeReverse(c1, cx -> compute.apply(cx, c2));
+                return cv2.cache(c1, compute.apply(c1, c2), direction);
             case NEITHER:
                 // Class loaders are unrelated; compute and return uncached.
                 return compute.apply(c1, c2);

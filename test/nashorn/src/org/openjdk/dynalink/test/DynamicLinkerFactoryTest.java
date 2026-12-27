@@ -33,6 +33,11 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineManager;
@@ -105,6 +110,70 @@ public class DynamicLinkerFactoryTest {
             final MethodHandle local = services.getWithLookup(scoped, new SecureLookupSupplier(MethodHandles.lookup()));
             Assert.assertEquals(local.invoke(new Object()), getClass().getName());
             Assert.assertEquals(scoped.get().invoke(new Object()), MethodHandles.publicLookup().lookupClass().getName());
+        }
+    }
+
+    @Test
+    public void conversionsWithoutFactories() throws Throwable {
+        final DynamicLinkerFactory factory = newDynamicLinkerFactory(true);
+        factory.setAutoConversionStrategy((handle, type) -> MethodHandles.dropArguments(
+                MethodHandles.constant(String.class, "adapted"), 0, type.parameterArray()));
+        final LinkerServices services = factory.createLinker().getLinkerServices();
+        Assert.assertTrue(services.canConvert(Integer.class, Number.class));
+        Assert.assertFalse(services.canConvert(Number.class, Integer.class));
+        final MethodHandle cast = services.getTypeConverter(Number.class, Integer.class);
+        Assert.assertSame(services.getTypeConverter(Number.class, Integer.class), cast);
+        Assert.assertEquals((int)cast.invoke(42), 42);
+        Assert.assertFalse(services.canConvert(Number.class, Integer.class));
+        final MethodHandle adapted = services.asType(MethodHandles.identity(String.class),
+                MethodType.methodType(String.class, Object.class));
+        Assert.assertEquals(adapted.invoke(new Object()), "adapted");
+        try {
+            services.canConvert(void.class, int.class);
+            Assert.fail("void is not a valid converter parameter");
+        } catch (final IllegalArgumentException expected) {
+            // MethodType rejects void parameters even when no converter factory is installed.
+        }
+    }
+
+    @Test
+    public void concurrentConverterPublication() throws Throwable {
+        final CyclicBarrier entered = new CyclicBarrier(2);
+        class Conversions implements GuardingDynamicLinker, GuardingTypeConverterFactory {
+            @Override
+            public GuardedInvocation getGuardedInvocation(final LinkRequest request, final LinkerServices services) {
+                return null;
+            }
+
+            @Override
+            public GuardedInvocation convertToType(final Class<?> source, final Class<?> target,
+                    final Supplier<MethodHandles.Lookup> lookup) throws Exception {
+                if (source != Number.class || target != Integer.class) {
+                    return null;
+                }
+                // A lock held across converter creation would prevent the second thread entering.
+                entered.await(10, TimeUnit.SECONDS);
+                final MethodHandle guard = MethodHandles.publicLookup().findVirtual(Class.class, "isInstance",
+                        MethodType.methodType(boolean.class, Object.class)).bindTo(Long.class)
+                        .asType(MethodType.methodType(boolean.class, source));
+                return new GuardedInvocation(MethodHandles.dropArguments(MethodHandles.constant(target, 17), 0, source), guard);
+            }
+        }
+        final DynamicLinkerFactory factory = newDynamicLinkerFactory(true);
+        factory.setPrioritizedLinker(new Conversions());
+        final LinkerServices services = factory.createLinker().getLinkerServices();
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            final Future<MethodHandle> a = pool.submit(() -> services.getTypeConverter(Number.class, Integer.class));
+            final Future<MethodHandle> b = pool.submit(() -> services.getTypeConverter(Number.class, Integer.class));
+            final MethodHandle cast = a.get(20, TimeUnit.SECONDS);
+            Assert.assertSame(b.get(20, TimeUnit.SECONDS), cast);
+            Assert.assertSame(services.getTypeConverter(Number.class, Integer.class), cast);
+            Assert.assertTrue(services.canConvert(Number.class, Integer.class));
+            Assert.assertEquals((int)cast.invoke(42L), 17);
+            Assert.assertEquals((int)cast.invoke(42), 42);
+        } finally {
+            pool.shutdownNow();
         }
     }
 

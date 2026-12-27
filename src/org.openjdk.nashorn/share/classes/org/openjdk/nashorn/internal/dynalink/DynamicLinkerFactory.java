@@ -354,13 +354,6 @@ public final class DynamicLinkerFactory {
             fallbackLinkers = Collections.singletonList(new BeansLinker());
         }
 
-        // Gather classes of all precreated (prioritized and fallback) linkers.
-        // We'll filter out any discovered linkers of the same class.
-        final Set<Class<? extends GuardingDynamicLinker>> knownLinkerClasses =
-                new HashSet<>();
-        addClasses(knownLinkerClasses, prioritizedLinkers);
-        addClasses(knownLinkerClasses, fallbackLinkers);
-
         final List<GuardingDynamicLinker> discovered = discoverAutoLoadLinkers();
         // Now, concatenate ...
         final List<GuardingDynamicLinker> linkers =
@@ -369,9 +362,14 @@ public final class DynamicLinkerFactory {
         // ... prioritized linkers, ...
         linkers.addAll(prioritizedLinkers);
         // ... filtered discovered linkers, ...
-        for(final GuardingDynamicLinker linker: discovered) {
-            if(!knownLinkerClasses.contains(linker.getClass())) {
-                linkers.add(linker);
+        if (!discovered.isEmpty()) {
+            final Set<Class<? extends GuardingDynamicLinker>> knownLinkerClasses = new HashSet<>();
+            addClasses(knownLinkerClasses, prioritizedLinkers);
+            addClasses(knownLinkerClasses, fallbackLinkers);
+            for(final GuardingDynamicLinker linker: discovered) {
+                if(!knownLinkerClasses.contains(linker.getClass())) {
+                    linkers.add(linker);
+                }
             }
         }
         // ... and finally fallback linkers.
