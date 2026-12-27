@@ -1,0 +1,7 @@
+jdk,engine,anonymous_classes,getter_unloaded,getter_bci8_unloaded,last_6M_ns,last_6M_B
+8u441,compat,default,1368,1368,217.564,320.0
+8u441,before,default,1354,1354,193.827,320.0
+8u441,after,default,0,0,86.08,296.0
+8u441,compat,false,0,0,107.483,296.0
+8u441,before,false,0,0,95.147,296.0
+8u441,after,false,0,0,74.646,240.0

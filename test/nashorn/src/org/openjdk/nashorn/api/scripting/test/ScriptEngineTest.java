@@ -115,6 +115,22 @@ public class ScriptEngineTest {
         }
     }
 
+    @Test
+    public void compiledArrayLiteralCopies() throws Exception {
+        for (final String mode : new String[] {"auto", "false"}) {
+            final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine("--anonymous-classes=" + mode);
+            engine.put("marker", new Object());
+            final CompiledScript script = ((Compilable)engine).compile(
+                    "(function(x) { var a = [x, 's', , null], b = [1, 2, 3], c = [0.5, -0, 2.5];" +
+                    "  var ok = a[0] === marker && a[1] === 's' && !(2 in a) && a[3] === null &&" +
+                    "    b[0] === 1 && b[2] === 3 && c[0] === 0.5 && 1/c[1] === -Infinity;" +
+                    "  a[1] = a[2] = b[0] = c[0] = 42; return ok; })(marker)");
+            for (int i = 0; i < 20; i++) {
+                assertEquals(script.eval(), true);
+            }
+        }
+    }
+
     private static final class ImportLoader extends ClassLoader {
         int lookups;
         boolean hideMap;

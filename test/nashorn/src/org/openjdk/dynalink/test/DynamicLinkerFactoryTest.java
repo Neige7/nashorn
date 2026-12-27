@@ -33,13 +33,19 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineManager;
 import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
 import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
 import org.openjdk.nashorn.internal.dynalink.Operation;
+import org.openjdk.nashorn.internal.dynalink.SecureLookupSupplier;
 import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingTypeConverterFactory;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
 import org.openjdk.nashorn.internal.dynalink.support.SimpleRelinkableCallSite;
 import org.openjdk.nashorn.api.scripting.AbstractJSObject;
 import org.testng.Assert;
@@ -56,6 +62,50 @@ public class DynamicLinkerFactoryTest {
             factory.setClassLoader(null);
         }
         return factory;
+    }
+
+    @Test
+    public void objectConverterIsolation() throws Throwable {
+        class Conversions implements GuardingDynamicLinker, GuardingTypeConverterFactory {
+            int requests;
+
+            @Override
+            public GuardedInvocation getGuardedInvocation(final LinkRequest request, final LinkerServices services) {
+                return null;
+            }
+
+            @Override
+            public GuardedInvocation convertToType(final Class<?> source, final Class<?> target,
+                    final Supplier<MethodHandles.Lookup> lookup) {
+                if (source != Object.class || (target != String.class && target != Integer.class)) {
+                    return null;
+                }
+                final Object value = target == String.class ? lookup.get().lookupClass().getName() : ++requests;
+                return new GuardedInvocation(MethodHandles.dropArguments(MethodHandles.constant(target, value), 0, source));
+            }
+        }
+
+        final DynamicLinkerFactory factory = newDynamicLinkerFactory(true);
+        final Conversions conversions = new Conversions();
+        factory.setPrioritizedLinker(conversions);
+        for (int i = 1; i <= 2; i++) {
+            final LinkerServices services = factory.createLinker().getLinkerServices();
+            final MethodHandle cached = services.getTypeConverter(Object.class, Integer.class);
+            Assert.assertSame(services.getTypeConverter(Object.class, Integer.class), cached);
+            Assert.assertEquals((int)cached.invoke(new Object()), i);
+            Assert.assertEquals(conversions.requests, i);
+            final MethodHandle reverse = services.getTypeConverter(Integer.class, Object.class);
+            Assert.assertSame(services.getTypeConverter(Integer.class, Object.class), reverse);
+            Assert.assertEquals(reverse.invoke(42), Integer.valueOf(42));
+            Assert.assertSame(services.getTypeConverter(Object.class, Integer.class), cached);
+            Assert.assertSame(services.getTypeConverter(Object.class, Object.class).invoke(this), this);
+
+            // A converter that consulted the caller's lookup must never enter either cache.
+            final Supplier<MethodHandle> scoped = () -> services.getTypeConverter(Object.class, String.class);
+            final MethodHandle local = services.getWithLookup(scoped, new SecureLookupSupplier(MethodHandles.lookup()));
+            Assert.assertEquals(local.invoke(new Object()), getClass().getName());
+            Assert.assertEquals(scoped.get().invoke(new Object()), MethodHandles.publicLookup().lookupClass().getName());
+        }
     }
 
     @Test

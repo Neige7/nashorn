@@ -32,6 +32,8 @@
 
 [15.11.0 统一引擎与两份 15.10.5 产物的跨 JDK 对照](results/unified.md)
 
+[15.11.1 缓存类型转换、Java.super 和 JDK 8 编译脚本预热](results/tuning.md)
+
 基准工具用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表。与历史结果对照时请用同一套基准重新测量双方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar` 后，可切换至任一测试 JDK。所有版本都使用 `working`。复测 15.10.5 等旧快照的独立兼容包时，在快照目录额外执行 `jar-java8`，再给该提交哈希追加 `-java8`。
@@ -191,6 +193,30 @@ for i in 1 2 3 4; do
     "$JAVA_HOME/bin/jfr" print --events jdk.ObjectAllocationSample --stack-depth 16 jfr$i/*/profile.jfr >jfr$i.txt
 done
 ```
+
+## 15.11.1 复跑
+
+先按上文用 JDK 21 构建引擎和基准。下面用 Windows Git Bash 编译私有 Dynalink 基准。复测旧主线时，在基准副本中将两个源文件的 `org.openjdk.nashorn.internal.dynalink` 换成 `jdk.dynalink`，用 `--release 11` 编译到另一个目录，运行时也要改用对应的 JAR 和 `linker.class`。JDK 11 的直接链接器基准额外传入 `--limit-modules java.se,jdk.dynalink,jdk.unsupported,jdk.management`。
+
+```bash
+mvn -B -ntp -f test/performance/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies -DincludeScope=compile
+cp='build/perf/harness/dependency/*;build/nashorn/dist/nashorn.jar;build/nashorn/dependencies/9.11.1/*'
+javac --release 8 -cp "$cp" -d build/perf/converters -processor org.openjdk.jmh.generators.BenchmarkProcessor \
+    test/performance/dynalink/{LinkBenchmark,PluginCastBenchmark}.java
+
+# 切换到待测 JDK 后运行
+java -cp "build/perf/converters;$cp" -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker \
+    org.openjdk.jmh.Main -prof gc -f 3 -wi 7 -w 400ms -i 7 -r 350ms '^bench[.].+[.].*(Cast|Upcast).*'
+python test/performance/measure.py 4f46e7ad working --third d91db3c1 \
+    '^bench[.].+[.](callSuper|callSuperManyGlobals|evalCompiled|evalScalar)$' -f 3 -wi 7 -w 400ms -i 7 -r 350ms
+
+# 在 JDK 8 记录固定工作量的时间线，输出累计执行次数、ns/次和 B/次
+java -cp "build/perf/harness/classes;$cp" -Xms512m -Xmx512m -XX:+UseG1GC \
+    -XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -XX:LogFile=build/perf/compiled8.xml \
+    bench.CompiledAllocation timeline
+```
+
+三方复测需要事先准备 `4f46e7ad` 和 `d91db3c1` 快照。在 JDK 8 上将旧主线换成 `d91db3c1-java8`。上面的命令方便独立复测，报告中的三轮先轮换版本顺序，每轮每项用一个新 JVM。比较匿名类开关时增加 `-Dnashorn.args=--anonymous-classes=false` 并更换日志名。只统计运行时带有 `thread` 属性、原因是 `unloaded` 且首个 `jvms` 帧为 `:getObject$array` 的 `uncommon_trap`，避免把编译计划也算成实际退优化。
 
 ## CompiledScript 重复执行专项
 

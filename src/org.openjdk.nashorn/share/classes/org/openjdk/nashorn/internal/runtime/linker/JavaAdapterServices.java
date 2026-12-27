@@ -117,6 +117,10 @@ public final class JavaAdapterServices {
         final Global currentGlobal = Context.getGlobal();
         if (adapterGlobal != currentGlobal) {
             Context.setGlobal(adapterGlobal);
+            if (currentGlobal == null) {
+                // A callback from Java usually has no previous script global to capture.
+                return () -> Context.setGlobal(null);
+            }
             return ()->Context.setGlobal(currentGlobal);
         }
         return ()->{};

@@ -33,6 +33,7 @@ import static org.testng.Assert.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodHandle;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -53,6 +54,8 @@ import org.openjdk.nashorn.api.javaaccess.test.Person;
 import org.openjdk.nashorn.api.javaaccess.test.SharedObject;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
 import org.testng.annotations.Test;
 
 /**
@@ -202,6 +205,13 @@ public class MultipleEngineTest {
         checkUnload("host.overloadedMethod(person) === 42");
         checkUnload("Java.to([person], P.class.getName() + '[]')[0] === person");
         final ReferenceQueue<ClassLoader> queue = new ReferenceQueue<>();
+        final DynamicLinkerFactory factory = new DynamicLinkerFactory();
+        factory.setClassLoader(null);
+        final LinkerServices services = factory.createLinker().getLinkerServices();
+        final Class<?> liveType = live.get("person").getClass();
+        final MethodHandle liveCast = services.getTypeConverter(Object.class, liveType);
+        awaitUnload(queue, cachePluginCast(queue, services), "cached plugin converter");
+        assertSame(services.getTypeConverter(Object.class, liveType), liveCast);
         awaitUnload(queue, runBundledEngine(queue), "bundled engine");
         final NashornScriptEngine engine = (NashornScriptEngine)live;
         final CompiledScript compiled = engine.compile("var held = plugin.extra; plugin.extra() + plugin[key]() + 'x'.tag()");
@@ -228,6 +238,19 @@ public class MultipleEngineTest {
         engine.eval("Java.registerExtension(S,'tagged',function(value){return 'live'})");
         assertEquals(captured.eval(), "live/false");
         assertEquals(live.eval("callback.loaded()"), true);
+    }
+
+    private static WeakReference<ClassLoader> cachePluginCast(final ReferenceQueue<ClassLoader> queue,
+            final LinkerServices services) throws Exception {
+        final PluginLoader retiring = new PluginLoader();
+        final Class<?> type = retiring.loadClass(Person.class.getName());
+        final MethodHandle cast = services.getTypeConverter(Object.class, type);
+        assertSame(cast.type().returnType(), type);
+        assertSame(services.getTypeConverter(Object.class, type), cast);
+        final MethodHandle reverse = services.getTypeConverter(type, Object.class);
+        assertSame(reverse.type().parameterType(0), type);
+        assertSame(services.getTypeConverter(type, Object.class), reverse);
+        return new WeakReference<>(retiring, queue);
     }
 
     private static WeakReference<ClassLoader> runScriptExtensions(final ReferenceQueue<ClassLoader> queue,

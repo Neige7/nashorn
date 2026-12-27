@@ -110,6 +110,10 @@ public final class GlobalConstants implements Loggable {
 
     private final AtomicBoolean invalidatedForever = new AtomicBoolean(false);
 
+    // Set under the map lock whenever we create or renew a switch point.
+    // Re-entering the same engine need not scan already invalidated entries.
+    private volatile boolean needsInvalidation;
+
     /**
      * Constructor - used only by global
      * @param log logger, or null if none
@@ -164,9 +168,9 @@ public final class GlobalConstants implements Loggable {
             guardFailed = true;
         }
 
-        private void newSwitchPoint() {
+        private void replaceSwitchPoint(final SwitchPoint replacement) {
             assert hasBeenInvalidated();
-            sp = new SwitchPoint();
+            sp = replacement;
         }
 
         private void invalidate(final int count) {
@@ -229,12 +233,13 @@ public final class GlobalConstants implements Loggable {
      * will have changed.
      */
     public void invalidateAll() {
-        if (!invalidatedForever.get()) {
+        if (needsInvalidation && !invalidatedForever.get()) {
             log.info("New global created - invalidating all constant callsites without increasing invocation count.");
             synchronized (this) {
                 for (final Access acc : map.values()) {
                     acc.invalidateUncounted();
                 }
+                needsInvalidation = false;
             }
         }
     }
@@ -255,6 +260,7 @@ public final class GlobalConstants implements Loggable {
                     acc.invalidateForever();
                 }
                 map.clear();
+                needsInvalidation = false;
             }
         }
     }
@@ -278,7 +284,7 @@ public final class GlobalConstants implements Loggable {
             if (log.isEnabled()) {
                 log.info("Retry is allowed for " + acc + "... Creating a new switchpoint.");
             }
-            acc.newSwitchPoint();
+            acc.replaceSwitchPoint(newSwitchPoint());
         } else {
             if (log.isEnabled()) {
                 log.info("This was the last time I allowed " + quote(acc.getName()) + " to relink as constant.");
@@ -287,12 +293,18 @@ public final class GlobalConstants implements Loggable {
         return obj;
     }
 
+    private SwitchPoint newSwitchPoint() {
+        assert Thread.holdsLock(this);
+        needsInvalidation = true;
+        return new SwitchPoint();
+    }
+
     private Access getOrCreateSwitchPoint(final String name) {
         Access acc = map.get(name);
         if (acc != null) {
             return acc;
         }
-        final SwitchPoint sp = new SwitchPoint();
+        final SwitchPoint sp = newSwitchPoint();
         map.put(name, acc = new Access(name, sp));
         return acc;
     }
@@ -376,7 +388,7 @@ public final class GlobalConstants implements Loggable {
 
             if (acc.hasBeenInvalidated()) {
                 log.info("New chance for " + acc);
-                acc.newSwitchPoint();
+                acc.replaceSwitchPoint(newSwitchPoint());
             }
 
             assert !acc.hasBeenInvalidated();

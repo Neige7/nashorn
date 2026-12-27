@@ -48,11 +48,13 @@ import static org.openjdk.nashorn.internal.codegen.CompilerConstants.SOURCE;
 import static org.openjdk.nashorn.internal.codegen.CompilerConstants.STRICT_MODE;
 import static org.openjdk.nashorn.internal.codegen.CompilerConstants.className;
 import static org.openjdk.nashorn.internal.codegen.CompilerConstants.methodDescriptor;
+import static org.openjdk.nashorn.internal.codegen.CompilerConstants.staticCallNoLookup;
 import static org.openjdk.nashorn.internal.codegen.CompilerConstants.typeDescriptor;
 import static org.openjdk.nashorn.internal.codegen.CompilerConstants.virtualCallNoLookup;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintWriter;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -101,6 +103,8 @@ import org.openjdk.nashorn.internal.runtime.Source;
  * @see Compiler
  */
 public class ClassEmitter {
+    private static final boolean JAVA_8 = "1.8".equals(System.getProperty("java.specification.version"));
+
     /** Default flags for class generation - public class */
     private static final EnumSet<Flag> DEFAULT_METHOD_FLAGS = EnumSet.of(Flag.PUBLIC);
 
@@ -340,10 +344,19 @@ public class ClassEmitter {
         getArrayMethod.getStatic(unitClassName, CONSTANTS.symbolName(), CONSTANTS.descriptor())
                       .load(Type.INT, 0)
                       .arrayload()
-                      .checkcast(clazz)
-                      .invoke(virtualCallNoLookup(clazz, "clone", Object.class))
-                      .checkcast(clazz)
-                      ._return();
+                      .checkcast(clazz);
+        if (JAVA_8) {
+            // HotSpot 8 repeatedly deoptimizes clone() on array classes in VM anonymous scripts.
+            final Class<?> arrayType = clazz.getComponentType().isPrimitive() ? clazz : Object[].class;
+            getArrayMethod.dup().arraylength()
+                          .invoke(staticCallNoLookup(Arrays.class, "copyOf", arrayType, arrayType, int.class));
+            if (arrayType != clazz) {
+                getArrayMethod.checkcast(clazz);
+            }
+        } else {
+            getArrayMethod.invoke(virtualCallNoLookup(clazz, "clone", Object.class)).checkcast(clazz);
+        }
+        getArrayMethod._return();
         getArrayMethod.end();
     }
 

@@ -70,8 +70,9 @@ final class BiClassValue<T> {
 
     /**
      * A type-specific map that stores the values specific to pairs of types
-     * which include its class in one of the positions of the pair. Internally,
-     * it uses at most two maps named "forward" and "reverse". A BiClassValues
+     * which include its class in one of the positions of the pair. Conversions
+     * to and from Object have dedicated slots. All other pairs use at most
+     * two maps named "forward" and "reverse". A BiClassValues
      * for class C1 can store values for (C1, Cy) in its forward map as well
      * as values for (Cx, C1) in its reverse map. The reason for this scheme
      * is to avoid creating unwanted strong references from a parent class
@@ -90,6 +91,33 @@ final class BiClassValue<T> {
     private static final class BiClassValues<T> {
         private final ConcurrentMap<Class<?>, T> forward = new ConcurrentHashMap<>();
         private final ConcurrentMap<Class<?>, T> reverse = new ConcurrentHashMap<>();
+        private volatile T fromObject;
+        private volatile T toObject;
+
+        T getWithObject(final Class<?> source, final Class<?> target, final BiFunction<Class<?>, Class<?>, T> compute) {
+            final boolean from = source == Object.class;
+            final T cached = from ? fromObject : toObject;
+            if (cached != null) {
+                return cached;
+            }
+            // As with the maps, compute outside the lock. A converter can re-enter linkage.
+            final T value = compute.apply(source, target);
+            if (value == null) {
+                return null;
+            }
+            synchronized (this) {
+                if (from) {
+                    if (fromObject == null) {
+                        fromObject = value;
+                    }
+                    return fromObject;
+                }
+                if (toObject == null) {
+                    toObject = value;
+                }
+                return toObject;
+            }
+        }
 
         T getForwardValue(final Class<?> c) {
             return forward.get(c);
@@ -141,6 +169,12 @@ final class BiClassValue<T> {
     }
 
     final T get(final Class<?> c1, final Class<?> c2) {
+        // Every class can reference Object. Let the other type own both directions
+        // so that Object never has to retain a plugin class or its converter.
+        if (c1 == Object.class || c2 == Object.class) {
+            return root.get(c1 == Object.class ? c2 : c1).getWithObject(c1, c2, compute);
+        }
+
         // Most likely case: it is in the forward map of c1's BiClassValues
         final BiClassValues<T> cv1 = root.get(c1);
         final T v1 = cv1.getForwardValue(c2);

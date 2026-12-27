@@ -95,6 +95,14 @@ public class AdapterBenchmark {
                 target = createFreshType();
                 break;
             case "callSuper":
+            case "callSuperManyGlobals":
+                if (name.equals("callSuperManyGlobals")) {
+                    StringBuilder globals = new StringBuilder();
+                    for (int i = 0; i < 128; i++) {
+                        globals.append("var field").append(i).append(" = ").append(i).append(";");
+                    }
+                    engine.eval(globals.toString());
+                }
                 target = (IntUnaryOperator)engine.eval(
                         "var obj = new Ext({applyAsInt:function(x){return Java.super(obj).applyAsInt(x)}}); obj");
                 break;
@@ -155,6 +163,7 @@ public class AdapterBenchmark {
     @Benchmark public int callDefault() { return target.applyAsInt(input++); }
     @Benchmark public int callDefaultSuper() { return target.applyAsInt(input++); }
     @Benchmark public int callSuper() { return target.applyAsInt(input++); }
+    @Benchmark public int callSuperManyGlobals() { return target.applyAsInt(input++); }
     @Benchmark public int callCachedSuper() { return target.applyAsInt(input++); }
     @Benchmark public int callBoundSuper() { return target.applyAsInt(input++); }
     @Benchmark public int callSuperPrefix() { return target.applyAsInt(input++); }

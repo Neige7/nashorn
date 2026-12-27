@@ -40,6 +40,7 @@ public class LinkBenchmark {
     private DynamicLinker linker;
     private MethodHandle simple;
     private MethodHandle chained;
+    private MethodHandle cast;
     private int index;
 
     @Setup
@@ -55,6 +56,8 @@ public class LinkBenchmark {
         }
         if (readOne() != beans[0] || firstRead() != beans[0]) throw new AssertionError();
         if (cachedCast() != beans[0] || (First)firstCast().invokeExact(beans[0]) != beans[0]) throw new AssertionError();
+        cast = lookupCast();
+        if (invokeCast() != beans[0] || cachedUpcast() != beans[0]) throw new AssertionError();
         index = 0;
         if (!DynamicLinker.class.getName().equals(System.getProperty("linker.class"))) throw new AssertionError();
     }
@@ -90,5 +93,17 @@ public class LinkBenchmark {
 
     @Benchmark public First cachedCast() throws Throwable {
         return (First)linker.getLinkerServices().getTypeConverter(Object.class, First.class).invokeExact(beans[0]);
+    }
+
+    @Benchmark public MethodHandle lookupCast() {
+        return linker.getLinkerServices().getTypeConverter(Object.class, First.class);
+    }
+
+    @Benchmark public First invokeCast() throws Throwable {
+        return (First)cast.invokeExact(beans[0]);
+    }
+
+    @Benchmark public Object cachedUpcast() throws Throwable {
+        return linker.getLinkerServices().getTypeConverter(First.class, Object.class).invokeExact((First)beans[0]);
     }
 }

@@ -47,6 +47,10 @@ public class NashornBenchmark {
                 script = compiler.compile(SOURCE);
                 check(33);
                 break;
+            case "evalScalar":
+                script = compiler.compile("(function(x) { return x+(x+1)+(x+2) })(seed)");
+                check(33);
+                break;
             case "javaCall":
                 engine.put("host", new Host());
                 script = compiler.compile(loop("sum=host.add(sum,i);"));
@@ -122,6 +126,7 @@ public class NashornBenchmark {
 
     @Benchmark public CompiledScript compileCached() throws Exception { return compiler.compile(SOURCE); }
     @Benchmark public Object evalCompiled() throws Exception { return script.eval(); }
+    @Benchmark public Object evalScalar() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object javaCall() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object objectLiteral() throws Exception { return script.eval(); }
     @Benchmark @OperationsPerInvocation(BATCH) public Object primitiveGetter() throws Exception { return script.eval(); }

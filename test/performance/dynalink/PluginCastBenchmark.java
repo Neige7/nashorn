@@ -31,6 +31,9 @@ public class PluginCastBenchmark {
             if (firstPluginCast().invoke(plugin) != plugin) throw new AssertionError();
         }
         if (cachedPluginCast() != plugins[0]) throw new AssertionError();
+        for (Object plugin : plugins) {
+            if (rotatePluginCasts() != plugin) throw new AssertionError();
+        }
     }
 
     @Benchmark public MethodHandle firstPluginCast() {
@@ -39,6 +42,11 @@ public class PluginCastBenchmark {
 
     @Benchmark public Object cachedPluginCast() throws Throwable {
         final Object plugin = plugins[0];
+        return linker.getLinkerServices().getTypeConverter(Object.class, plugin.getClass()).invoke(plugin);
+    }
+
+    @Benchmark public Object rotatePluginCasts() throws Throwable {
+        final Object plugin = plugins[index++ & 3];
         return linker.getLinkerServices().getTypeConverter(Object.class, plugin.getClass()).invoke(plugin);
     }
 }

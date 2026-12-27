@@ -29,7 +29,11 @@ import static org.openjdk.nashorn.internal.runtime.Source.sourceFor;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.Map;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.support.SimpleLinkRequest;
 import org.openjdk.nashorn.internal.objects.Global;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.ErrorManager;
@@ -37,6 +41,7 @@ import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
 import org.openjdk.nashorn.internal.runtime.ScriptRuntime;
 import org.openjdk.nashorn.internal.runtime.Source;
+import org.openjdk.nashorn.internal.runtime.linker.NashornCallSiteDescriptor;
 import org.openjdk.nashorn.internal.runtime.options.Options;
 import org.testng.annotations.Test;
 
@@ -51,6 +56,43 @@ import org.testng.annotations.Test;
  */
 @SuppressWarnings("javadoc")
 public class ContextTest {
+    @Test
+    public void invalidateRenewedGlobalSwitchPoints() throws Throwable {
+        final Context cx = new Context(new Options(""), new ErrorManager(), Thread.currentThread().getContextClassLoader());
+        final Global global = cx.createGlobal();
+        final Global previous = Context.getGlobal();
+        final int scope = NashornCallSiteDescriptor.CALLSITE_SCOPE | NashornCallSiteDescriptor.CALLSITE_FAST_SCOPE;
+        final NashornCallSiteDescriptor read = NashornCallSiteDescriptor.get(MethodHandles.lookup(), "value",
+                MethodType.methodType(Object.class, Object.class), scope | NashornCallSiteDescriptor.GET_PROPERTY);
+        final NashornCallSiteDescriptor write = NashornCallSiteDescriptor.get(MethodHandles.lookup(), "value",
+                MethodType.methodType(void.class, Object.class, Object.class), scope | NashornCallSiteDescriptor.SET_PROPERTY);
+        Context.setGlobal(global);
+        try {
+            global.put("value", "initial", false);
+            final GuardedInvocation getter = global.lookup(read, new SimpleLinkRequest(read, false, global));
+            assertTrue(!getter.hasBeenInvalidated());
+            Context.setGlobal(previous);
+            Context.setGlobal(global);
+            assertTrue(getter.hasBeenInvalidated());
+
+            // A setter can renew an invalidated switch point both when linking and when writing.
+            final GuardedInvocation setter = global.lookup(write, new SimpleLinkRequest(write, false, global, "next"));
+            assertTrue(!setter.hasBeenInvalidated());
+            Context.setGlobal(previous);
+            Context.setGlobal(global);
+            assertTrue(setter.hasBeenInvalidated());
+            final GuardedInvocation update = global.lookup(write, new SimpleLinkRequest(write, false, global, "next"));
+            update.getInvocation().invoke(global, "next");
+            final GuardedInvocation renewed = global.lookup(read, new SimpleLinkRequest(read, false, global));
+            assertEquals(renewed.getInvocation().invoke(global), "next");
+            Context.setGlobal(previous);
+            Context.setGlobal(global);
+            assertTrue(renewed.hasBeenInvalidated());
+        } finally {
+            Context.setGlobal(previous);
+        }
+    }
+
     // basic context eval test
     @Test
     public void evalTest() {
