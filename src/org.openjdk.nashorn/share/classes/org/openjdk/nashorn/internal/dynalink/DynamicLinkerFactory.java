@@ -89,6 +89,7 @@ import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
 import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
 import org.openjdk.nashorn.internal.dynalink.linker.MethodHandleTransformer;
 import org.openjdk.nashorn.internal.dynalink.linker.MethodTypeConversionStrategy;
+import org.openjdk.nashorn.internal.dynalink.linker.TypeBasedGuardingDynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.linker.support.CompositeGuardingDynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.linker.support.CompositeTypeBasedGuardingDynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.linker.support.DefaultInternalObjectFilter;
@@ -354,27 +355,23 @@ public final class DynamicLinkerFactory {
             fallbackLinkers = Collections.singletonList(new BeansLinker());
         }
 
-        final List<GuardingDynamicLinker> discovered = discoverAutoLoadLinkers();
-        // Now, concatenate ...
-        final List<GuardingDynamicLinker> linkers =
-                new ArrayList<>(prioritizedLinkers.size() + discovered.size()
-                        + fallbackLinkers.size());
-        // ... prioritized linkers, ...
-        linkers.addAll(prioritizedLinkers);
-        // ... filtered discovered linkers, ...
-        if (!discovered.isEmpty()) {
-            final Set<Class<? extends GuardingDynamicLinker>> knownLinkerClasses = new HashSet<>();
-            addClasses(knownLinkerClasses, prioritizedLinkers);
-            addClasses(knownLinkerClasses, fallbackLinkers);
-            for(final GuardingDynamicLinker linker: discovered) {
-                if(!knownLinkerClasses.contains(linker.getClass())) {
-                    linkers.add(linker);
+        final List<? extends GuardingDynamicLinker> linkers = getLinkers(discoverAutoLoadLinkers());
+        // Only adjacent type-based linkers can be combined. Collect converters
+        // from the original list, in registration order, before combining them.
+        List<GuardingTypeConverterFactory> typeConverters = Collections.emptyList();
+        boolean previousTypeBased = false;
+        boolean combine = false;
+        for (final GuardingDynamicLinker linker : linkers) {
+            final boolean typeBased = linker instanceof TypeBasedGuardingDynamicLinker;
+            combine |= previousTypeBased && typeBased;
+            previousTypeBased = typeBased;
+            if (linker instanceof GuardingTypeConverterFactory) {
+                if (typeConverters.isEmpty()) {
+                    typeConverters = new ArrayList<>(linkers.size());
                 }
+                typeConverters.add((GuardingTypeConverterFactory)linker);
             }
         }
-        // ... and finally fallback linkers.
-        linkers.addAll(fallbackLinkers);
-        final List<GuardingDynamicLinker> optimized = CompositeTypeBasedGuardingDynamicLinker.optimize(linkers);
         final GuardingDynamicLinker composite;
         switch(linkers.size()) {
             case 0: {
@@ -382,19 +379,13 @@ public final class DynamicLinkerFactory {
                 break;
             }
             case 1: {
-                composite = optimized.get(0);
+                composite = linkers.get(0);
                 break;
             }
             default: {
-                composite = new CompositeGuardingDynamicLinker(optimized);
+                composite = new CompositeGuardingDynamicLinker(combine
+                        ? CompositeTypeBasedGuardingDynamicLinker.optimize(linkers) : linkers);
                 break;
-            }
-        }
-
-        final List<GuardingTypeConverterFactory> typeConverters = new LinkedList<>();
-        for(final GuardingDynamicLinker linker: linkers) {
-            if(linker instanceof GuardingTypeConverterFactory) {
-                typeConverters.add((GuardingTypeConverterFactory)linker);
             }
         }
 
@@ -405,6 +396,32 @@ public final class DynamicLinkerFactory {
         return new DynamicLinker(new LinkerServicesImpl(new TypeConverterFactory(typeConverters,
                 autoConversionStrategy), composite, internalObjectsFilter), prelinkTransformer,
                 syncOnRelink, unstableRelinkThreshold);
+    }
+
+    private List<? extends GuardingDynamicLinker> getLinkers(final List<GuardingDynamicLinker> discovered) {
+        if (discovered.isEmpty()) {
+            if (prioritizedLinkers.isEmpty()) {
+                return fallbackLinkers;
+            }
+            if (fallbackLinkers.isEmpty()) {
+                return prioritizedLinkers;
+            }
+        }
+        final List<GuardingDynamicLinker> linkers =
+                new ArrayList<>(prioritizedLinkers.size() + discovered.size() + fallbackLinkers.size());
+        linkers.addAll(prioritizedLinkers);
+        if (!discovered.isEmpty()) {
+            final Set<Class<? extends GuardingDynamicLinker>> knownLinkerClasses = new HashSet<>();
+            addClasses(knownLinkerClasses, prioritizedLinkers);
+            addClasses(knownLinkerClasses, fallbackLinkers);
+            for(final GuardingDynamicLinker linker: discovered) {
+                if(!knownLinkerClasses.contains(linker.getClass())) {
+                    linkers.add(linker);
+                }
+            }
+        }
+        linkers.addAll(fallbackLinkers);
+        return linkers;
     }
 
     /**
@@ -431,7 +448,7 @@ public final class DynamicLinkerFactory {
     private List<GuardingDynamicLinker> discoverAutoLoadLinkers() {
         autoLoadingErrors = new LinkedList<>();
         final ClassLoader effectiveClassLoader = classLoaderExplicitlySet ? classLoader : getThreadContextClassLoader();
-        final List<GuardingDynamicLinker> discovered = new LinkedList<>();
+        List<GuardingDynamicLinker> discovered = Collections.emptyList();
         try {
             @SuppressWarnings("removal")
             final ServiceLoader<GuardingDynamicLinkerExporter> linkerLoader =
@@ -446,6 +463,9 @@ public final class DynamicLinkerFactory {
                 try {
                     final GuardingDynamicLinkerExporter autoLoader = it.next();
                     try {
+                        if (discovered.isEmpty()) {
+                            discovered = new ArrayList<>();
+                        }
                         discovered.addAll(requireNonNullElements(
                                 Objects.requireNonNull(autoLoader.get(),
                                         ()->(autoLoader.getClass().getName() + " returned null from get()")),

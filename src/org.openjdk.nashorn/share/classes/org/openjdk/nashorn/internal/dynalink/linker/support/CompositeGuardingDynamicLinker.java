@@ -60,6 +60,7 @@
 
 package org.openjdk.nashorn.internal.dynalink.linker.support;
 
+import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
@@ -85,6 +86,14 @@ public class CompositeGuardingDynamicLinker implements GuardingDynamicLinker {
      * are null.
      */
     public CompositeGuardingDynamicLinker(final Iterable<? extends GuardingDynamicLinker> linkers) {
+        if (linkers instanceof Collection) {
+            final Collection<?> collection = (Collection<?>)linkers;
+            this.linkers = collection.toArray(new GuardingDynamicLinker[collection.size()]);
+            for (final GuardingDynamicLinker linker : this.linkers) {
+                Objects.requireNonNull(linker);
+            }
+            return;
+        }
         final List<GuardingDynamicLinker> l = new LinkedList<>();
         for(final GuardingDynamicLinker linker: linkers) {
             l.add(Objects.requireNonNull(linker));

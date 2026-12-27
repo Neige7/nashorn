@@ -55,6 +55,7 @@ public class LinkBenchmark {
             if (simple.invokeExact(bean) != bean || chained.invokeExact(bean) != bean) throw new AssertionError();
         }
         if (readOne() != beans[0] || firstRead() != beans[0]) throw new AssertionError();
+        if (createAndRead() != beans[0]) throw new AssertionError();
         if (cachedCast() != beans[0] || (First)firstCast().invokeExact(beans[0]) != beans[0]) throw new AssertionError();
         cast = lookupCast();
         if (invokeCast() != beans[0] || cachedUpcast() != beans[0]) throw new AssertionError();
@@ -76,6 +77,10 @@ public class LinkBenchmark {
 
     @Benchmark public DynamicLinker createLinker() {
         return factory.createLinker();
+    }
+
+    @Benchmark public Object createAndRead() throws Throwable {
+        return factory.createLinker().link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker().invokeExact(beans[0]);
     }
 
     @Benchmark public MethodHandle linkOnly() {

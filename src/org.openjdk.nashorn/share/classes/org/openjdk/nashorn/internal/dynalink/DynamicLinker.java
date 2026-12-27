@@ -153,7 +153,7 @@ public final class DynamicLinker {
     private final GuardedInvocationTransformer prelinkTransformer;
     private final boolean syncOnRelink;
     private final int unstableRelinkThreshold;
-    private final MethodHandle relinker;
+    private volatile MethodHandle relinker;
     private final MethodHandle initialLink;
     private final MethodHandle firstRelink;
 
@@ -176,9 +176,8 @@ public final class DynamicLinker {
         this.unstableRelinkThreshold = unstableRelinkThreshold;
         // Share the two common counts across sites. Never retain a site or its
         // method type here, as either can reference a plugin class loader.
-        relinker = RELINK.bindTo(this);
-        initialLink = MethodHandles.insertArguments(relinker, 1, 0);
-        firstRelink = MethodHandles.insertArguments(relinker, 1, 1);
+        initialLink = INITIAL_LINK.bindTo(this);
+        firstRelink = FIRST_RELINK.bindTo(this);
     }
 
     /**
@@ -215,11 +214,24 @@ public final class DynamicLinker {
 
     private static final MethodHandle RELINK = Lookup.findOwnSpecial(MethodHandles.lookup(), RELINK_METHOD_NAME,
             MethodHandle.class, RelinkableCallSite.class, int.class, Object[].class);
+    private static final MethodHandle INITIAL_LINK = MethodHandles.insertArguments(RELINK, 2, 0);
+    private static final MethodHandle FIRST_RELINK = MethodHandles.insertArguments(RELINK, 2, 1);
+
+    // Stable sites never need the general counter. Racing sites can safely
+    // bind equivalent handles; neither handle captures a call site.
+    private MethodHandle getRelinker() {
+        MethodHandle handle = relinker;
+        if (handle == null) {
+            handle = RELINK.bindTo(this);
+            relinker = handle;
+        }
+        return handle;
+    }
 
     private MethodHandle createRelinkAndInvokeMethod(final RelinkableCallSite callSite, final int relinkCount) {
         final MethodHandle boundRelinker = relinkCount == 0 ? initialLink.bindTo(callSite)
                 : relinkCount == 1 ? firstRelink.bindTo(callSite)
-                : MethodHandles.insertArguments(relinker, 0, callSite, relinkCount);
+                : MethodHandles.insertArguments(getRelinker(), 0, callSite, relinkCount);
         // Make a MH that gathers all arguments to the invocation into an Object[]
         final MethodType type = callSite.getDescriptor().getMethodType();
         final MethodHandle collectingRelinker = boundRelinker.asCollector(Object[].class, type.parameterCount());

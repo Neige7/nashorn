@@ -7,6 +7,7 @@ import java.util.function.BiFunction;
 import javax.script.Compilable;
 import javax.script.CompiledScript;
 import javax.script.ScriptEngine;
+import javax.script.ScriptEngineFactory;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.BenchmarkParams;
 
@@ -24,7 +25,7 @@ public class ExtensionBenchmark {
         @Override public int next(int i) { return i + 1; }
     }
 
-    private static final int BATCH = 256;
+    static final int BATCH = 256;
     private static final BiFunction<Counter, Object[], Object> NEXT =
             (receiver, args) -> receiver.next(((Number)args[0]).intValue());
     private static final BiFunction<String, Object[], Object> LENGTH = (receiver, args) -> receiver.length();
@@ -38,10 +39,13 @@ public class ExtensionBenchmark {
     @Setup
     public void setup(BenchmarkParams params) throws Throwable {
         String name = params.getBenchmark().substring(params.getBenchmark().lastIndexOf('.') + 1);
+        prepare(name, Engines.create().getFactory());
+    }
+
+    void prepare(String name, ScriptEngineFactory factory) throws Throwable {
         boolean configured = name.contains("Configured") || name.contains("Aliased");
         String[] options = configured ? new String[] {"--language=es6",
                 "--keyword-aliases=定义:const,函数:function,返回:return,变量:let"} : new String[] {"--language=es6"};
-        Object factory = Engines.create().getFactory();
         ScriptEngine engine = (ScriptEngine)factory.getClass().getMethod("getScriptEngine", String[].class)
                 .invoke(factory, (Object)options);
         if (!engine.getFactory().getEngineVersion().equals(System.getProperty("engine.version"))) {

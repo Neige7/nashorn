@@ -27,11 +27,13 @@ package org.openjdk.dynalink.test;
 import static org.openjdk.nashorn.internal.dynalink.StandardNamespace.PROPERTY;
 import static org.openjdk.nashorn.internal.dynalink.StandardOperation.GET;
 
+import java.io.Serializable;
 import java.lang.invoke.CallSite;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -51,6 +53,7 @@ import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.linker.GuardingTypeConverterFactory;
 import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
 import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
+import org.openjdk.nashorn.internal.dynalink.linker.TypeBasedGuardingDynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.support.SimpleRelinkableCallSite;
 import org.openjdk.nashorn.api.scripting.AbstractJSObject;
 import org.testng.Assert;
@@ -134,6 +137,86 @@ public class DynamicLinkerFactoryTest {
         } catch (final IllegalArgumentException expected) {
             // MethodType rejects void parameters even when no converter factory is installed.
         }
+    }
+
+    @Test
+    public void decliningConverterCache() throws Throwable {
+        class DecliningLinker implements GuardingDynamicLinker, GuardingTypeConverterFactory {
+            int requests;
+
+            @Override
+            public GuardedInvocation getGuardedInvocation(final LinkRequest request, final LinkerServices services) {
+                return null;
+            }
+
+            @Override
+            public GuardedInvocation convertToType(final Class<?> source, final Class<?> target,
+                    final Supplier<MethodHandles.Lookup> lookup) {
+                requests++;
+                return null;
+            }
+        }
+        final DecliningLinker linker = new DecliningLinker();
+        final DynamicLinkerFactory factory = newDynamicLinkerFactory(true);
+        factory.setPrioritizedLinker(linker);
+        factory.setFallbackLinkers();
+        final Object value = new ArrayList<Object>() { private static final long serialVersionUID = 1L; };
+        final Class<?> type = value.getClass();
+        final Class<?>[] parents = {Serializable.class, List.class, Cloneable.class};
+        for (int round = 1; round <= 2; round++) {
+            final LinkerServices services = factory.createLinker().getLinkerServices();
+            final MethodHandle[] down = new MethodHandle[parents.length];
+            final MethodHandle[] up = new MethodHandle[parents.length];
+            for (int i = 0; i < parents.length; i++) {
+                down[i] = services.getTypeConverter(parents[i], type);
+                up[i] = services.getTypeConverter(type, parents[i]);
+            }
+            // Exercise both maps after the second pair has replaced the singleton.
+            for (int i = 0; i < parents.length; i++) {
+                Assert.assertFalse(services.canConvert(parents[i], type));
+                Assert.assertTrue(services.canConvert(type, parents[i]));
+                Assert.assertSame(services.getTypeConverter(parents[i], type), down[i]);
+                Assert.assertSame(services.getTypeConverter(type, parents[i]), up[i]);
+                Assert.assertSame(down[i].invoke(value), value);
+                Assert.assertSame(up[i].invoke(value), value);
+            }
+            Assert.assertEquals(linker.requests, round * parents.length);
+        }
+    }
+
+    @Test
+    public void linkerComposition() throws Throwable {
+        final DynamicLinkerFactory factory = newDynamicLinkerFactory(true);
+        final List<String> calls = new ArrayList<>();
+        final TypeBasedGuardingDynamicLinker strings = new TypeBasedGuardingDynamicLinker() {
+            @Override public boolean canLinkType(final Class<?> type) {
+                return type == String.class;
+            }
+            @Override public GuardedInvocation getGuardedInvocation(final LinkRequest request, final LinkerServices services) {
+                calls.add("strings");
+                return null;
+            }
+        };
+        final GuardingDynamicLinker fallback = (request, services) -> {
+            calls.add("fallback");
+            return new GuardedInvocation(MethodHandles.identity(Object.class));
+        };
+        factory.setPrioritizedLinkers(strings, strings);
+        factory.setFallbackLinkers(fallback);
+        final DynamicLinker grouped = factory.createLinker();
+        factory.setPrioritizedLinkers(strings, fallback);
+        factory.setFallbackLinkers();
+        final DynamicLinker separate = factory.createLinker();
+        final CallSiteDescriptor descriptor = new CallSiteDescriptor(MethodHandles.publicLookup(),
+                GET_PROPERTY.named("value"), MethodType.methodType(Object.class, Object.class));
+        final Object receiver = new Object();
+        final MethodHandle first = grouped.link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker();
+        Assert.assertSame(first.invokeExact(receiver), receiver);
+        Assert.assertEquals(calls, Arrays.asList("fallback"));
+        calls.clear();
+        final MethodHandle second = separate.link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker();
+        Assert.assertSame(second.invokeExact(receiver), receiver);
+        Assert.assertEquals(calls, Arrays.asList("strings", "fallback"));
     }
 
     @Test

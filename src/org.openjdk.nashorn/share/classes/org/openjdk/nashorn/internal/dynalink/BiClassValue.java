@@ -28,9 +28,11 @@ package org.openjdk.nashorn.internal.dynalink;
 import java.security.AccessControlContext;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
+import java.util.Collections;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.Objects;
 import java.util.function.BiFunction;
 import org.openjdk.nashorn.internal.runtime.ClassCache;
 import org.openjdk.nashorn.internal.dynalink.internal.AccessControlContextFactory;
@@ -89,8 +91,8 @@ final class BiClassValue<T> {
      */
     private static final class BiClassValues<T> {
         // Object conversions need neither map. Other pairs only populate one direction.
-        private volatile ConcurrentMap<Class<?>, T> forward;
-        private volatile ConcurrentMap<Class<?>, T> reverse;
+        private volatile Map<Class<?>, T> forward = Collections.emptyMap();
+        private volatile Map<Class<?>, T> reverse = Collections.emptyMap();
         private volatile T fromObject;
         private volatile T toObject;
 
@@ -120,33 +122,42 @@ final class BiClassValue<T> {
         }
 
         T getForwardValue(final Class<?> c) {
-            final ConcurrentMap<Class<?>, T> map = forward;
-            return map == null ? null : map.get(c);
+            return forward.get(c);
         }
 
         T getReverseValue(final Class<?> c) {
-            final ConcurrentMap<Class<?>, T> map = reverse;
-            return map == null ? null : map.get(c);
+            return reverse.get(c);
         }
 
         synchronized T cache(final Class<?> c, final T value, final RetentionDirection direction) {
             if (value == null) {
                 return null;
             }
-            final ConcurrentMap<Class<?>, T> map;
-            if (direction == RetentionDirection.FORWARD) {
-                if (forward == null) {
-                    forward = new ConcurrentHashMap<>();
-                }
-                map = forward;
-            } else {
-                if (reverse == null) {
-                    reverse = new ConcurrentHashMap<>();
-                }
-                map = reverse;
+            // Only writers take this lock. Publish immutable singletons until a
+            // second distinct key needs a concurrent map for lock-free readers.
+            final boolean isForward = direction == RetentionDirection.FORWARD;
+            final Map<Class<?>, T> map = isForward ? forward : reverse;
+            if (map instanceof ConcurrentMap) {
+                final T prior = map.putIfAbsent(c, value);
+                return prior == null ? value : prior;
             }
-            final T prior = map.putIfAbsent(c, value);
-            return prior == null ? value : prior;
+            final T prior = map.get(c);
+            if (prior != null) {
+                return prior;
+            }
+            final Map<Class<?>, T> next;
+            if (map.isEmpty()) {
+                next = Collections.singletonMap(c, value);
+            } else {
+                next = new ConcurrentHashMap<>(map);
+                next.put(c, value);
+            }
+            if (isForward) {
+                forward = next;
+            } else {
+                reverse = next;
+            }
+            return value;
         }
     }
 
@@ -177,6 +188,14 @@ final class BiClassValue<T> {
         // so that Object never has to retain a plugin class or its converter.
         if (c1 == Object.class || c2 == Object.class) {
             return root.get(c1 == Object.class ? c2 : c1).getWithObject(c1, c2, compute);
+        }
+
+        // A bootstrap source cannot own a non-bootstrap target. Avoid creating
+        // a permanently empty forward entry for the source in every linker.
+        if (c1.getClassLoader() == null && c2.getClassLoader() != null) {
+            final BiClassValues<T> owner = root.get(c2);
+            final T cached = owner.getReverseValue(c1);
+            return cached != null ? cached : owner.cache(c1, compute.apply(c1, c2), RetentionDirection.REVERSE);
         }
 
         // Most likely case: it is in the forward map of c1's BiClassValues

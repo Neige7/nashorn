@@ -253,6 +253,9 @@ public class MultipleEngineTest {
         // Warm both ordinary maps and cross two unrelated loaders with the same binary name.
         final MethodHandle fromHost = services.getTypeConverter(java.io.Serializable.class, type);
         final MethodHandle toHost = services.getTypeConverter(type, java.io.Serializable.class);
+        // Promote both singleton entries while their owning plugin is still live.
+        assertSame(services.getTypeConverter(Cloneable.class, type).type().returnType(), type);
+        assertSame(services.getTypeConverter(type, Cloneable.class).type().parameterType(0), type);
         assertSame(services.getTypeConverter(java.io.Serializable.class, type), fromHost);
         assertSame(services.getTypeConverter(type, java.io.Serializable.class), toHost);
         assertSame(services.getTypeConverter(liveType, type).type().returnType(), type);

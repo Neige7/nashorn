@@ -82,6 +82,7 @@ import org.openjdk.nashorn.internal.dynalink.linker.support.TypeUtilities;
  * instances and creates appropriate converters for method handles.
  */
 final class TypeConverterFactory {
+    private static final ConversionComparator[] NO_COMPARATORS = new ConversionComparator[0];
     private final ConversionComparator[] comparators;
     private final MethodTypeConversionStrategy autoConversionStrategy;
 
@@ -114,7 +115,7 @@ final class TypeConverterFactory {
         this.autoConversionStrategy = autoConversionStrategy;
         if (factories.isEmpty()) {
             // With no language conversions only the adapted identity needs a cache.
-            comparators = new ConversionComparator[0];
+            comparators = NO_COMPARATORS;
             converterMap = null;
             canConvert = null;
             converterIdentityMap = BiClassValue.computing((sourceType, targetType) ->
@@ -122,15 +123,25 @@ final class TypeConverterFactory {
             return;
         }
 
-        final List<ConversionComparator> c = new LinkedList<>();
-        for(final GuardingTypeConverterFactory factory: factories) {
-            if(factory instanceof ConversionComparator) {
-                c.add((ConversionComparator)factory);
+        final GuardingTypeConverterFactory[] afactories = factories.toArray(new GuardingTypeConverterFactory[factories.size()]);
+        int count = 0;
+        for (final GuardingTypeConverterFactory factory : afactories) {
+            if (factory instanceof ConversionComparator) {
+                count++;
             }
         }
-        this.comparators = c.toArray(new ConversionComparator[0]);
+        if (count == 0) {
+            comparators = NO_COMPARATORS;
+        } else {
+            comparators = new ConversionComparator[count];
+            int i = 0;
+            for (final GuardingTypeConverterFactory factory : afactories) {
+                if (factory instanceof ConversionComparator) {
+                    comparators[i++] = (ConversionComparator)factory;
+                }
+            }
+        }
 
-        final GuardingTypeConverterFactory[] afactories = factories.toArray(new GuardingTypeConverterFactory[0]);
         final BiClassValue<MethodHandle> converterMap = BiClassValue.computing(
             (sourceType, targetType) -> createConverter(sourceType, targetType, afactories));
 

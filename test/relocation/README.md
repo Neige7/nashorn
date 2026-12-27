@@ -15,6 +15,10 @@ ant -k -f test/relocation/build.xml verify
 
 每组的 HTML 和 XML 报告位于 `build/relocation/<组名>/reports/`。下表的数字为 TestNG 方法执行数，不代表断言数量或分支覆盖率。
 
+## 15.11.3 链接器组合和类型对缓存
+
+每组 447 项。新增测试检查链接器组合顺序、重设工厂后的旧链接器，以及自定义工厂拒绝转换后，双向缓存从一项增长到三项时的句柄复用、调用结果和工厂请求次数。插件卸载测试会在正反两个方向都放入第二个类型，验证缓存扩容后旧插件仍能回收。详见[链接器和插件对照](../performance/results/coldpair.md)。
+
 ## 15.11.2 首次转换与并发查找
 
 每组 445 项。没有自定义转换器时，检查自动适配策略、强制转换与 `canConvert` 的区别，以及非法 `void` 参数的异常。两个线程同时创建同一对类型的转换器，检查回调能够并发进入、最终返回同一个句柄，且守卫命中和回退结果都正确。卸载测试增加了普通类型正反向转换和两个同名插件类之间的转换。详见[首次转换与插件回收对照](../performance/results/firstcast.md)。
@@ -146,7 +150,7 @@ done
 
 后两项使用 JDK 17 起提供的密封类型，在更早的 JDK 上跳过。[三版本测试与性能结果](../performance/results/dispatch.md)
 
-## 15.11.2 复用的 31 个测试类
+## 15.11.3 复用的 31 个测试类
 
 源码位于 [Java 成员访问](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/)、[脚本 API](../nashorn/src/org/openjdk/nashorn/api/scripting/test/)、[运行时](../nashorn/src/org/openjdk/nashorn/internal/runtime/test/) 和 [适配器](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/)。
 
@@ -180,7 +184,7 @@ done
 | JDK_8081015_Test | 4 | JS 数组转换到 Collection、Deque、List、Queue | Set 的显式转换契约、只读集合 |
 | AddAndRemoveOnListAdapterOutsideOfJavaScriptContextTest | 11 | 离开 JS 上下文后增删、首尾操作、空集合与负索引边界、迭代器、子列表和重复值删除 | 并发访问边界 |
 | JDK_8186807_Test | 1 | JS 函数传给 JSObject 时包装为镜像 | 异常回调中的镜像和上下文恢复 |
-| [DynamicLinkerFactoryTest](../nashorn/src/org/openjdk/dynalink/test/DynamicLinkerFactoryTest.java) | 6 | 通过私有 Dynalink 导出的链接器读取 JSObject 和镜像属性、重链接计数隔离、转换器缓存及查找权限隔离、无自定义转换器和并发创建 | 在隔离加载器下发现服务 |
+| [DynamicLinkerFactoryTest](../nashorn/src/org/openjdk/dynalink/test/DynamicLinkerFactoryTest.java) | 8 | 通过私有 Dynalink 导出的链接器读取 JSObject 和镜像属性、链接器组合及重链接计数、转换器缓存扩容及查找权限隔离、无工厂、工厂拒绝和并发创建 | 在隔离加载器下发现服务 |
 | JSTypeTest | 7 | 原始值识别、布尔、数值、字符串及有符号和无符号转换 | Java 自定义 Number 子类边界 |
 | ContextTest | 4 | 内部上下文求值、编译错误、对象反射及全局常量失效点更新 | 嵌套调用抛错后恢复旧 Global |
 

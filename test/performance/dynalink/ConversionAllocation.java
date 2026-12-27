@@ -21,7 +21,7 @@ public final class ConversionAllocation {
     private static final long THREAD = Thread.currentThread().getId();
 
     // Exercise the path where language converters are present but none handles the requested cast.
-    private static final class DecliningLinker implements GuardingDynamicLinker, GuardingTypeConverterFactory {
+    static final class DecliningLinker implements GuardingDynamicLinker, GuardingTypeConverterFactory {
         @Override public GuardedInvocation getGuardedInvocation(LinkRequest request, LinkerServices services) {
             return null;
         }
@@ -74,14 +74,23 @@ public final class ConversionAllocation {
         }
     }
 
-    public static void main(String[] args) throws Throwable {
-        BEAN.setThreadAllocatedMemoryEnabled(true);
-        Object[] app = {new Serializable() {}, new Serializable() {}, new Serializable() {}, new Serializable() {}};
+    static Object[] applicationValues() {
+        return new Object[] {new Serializable() {}, new Serializable() {}, new Serializable() {}, new Serializable() {}};
+    }
+
+    static Object[] pluginValues() {
         Object[] plugin = new Object[4];
         for (int i = 0; i < plugin.length; i++) {
             plugin[i] = Proxy.newProxyInstance(new ClassLoader(null) {}, new Class<?>[] {Runnable.class},
                     (proxy, method, argv) -> null);
         }
+        return plugin;
+    }
+
+    public static void main(String[] args) throws Throwable {
+        BEAN.setThreadAllocatedMemoryEnabled(true);
+        Object[] app = applicationValues();
+        Object[] plugin = pluginValues();
         System.out.println("target,custom,round,create_B,first_B,cached_B,batch");
         for (boolean custom : new boolean[] {false, true}) {
             measure("app", Object.class, app, custom);
