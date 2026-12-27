@@ -31,10 +31,10 @@ import static org.openjdk.nashorn.internal.runtime.ECMAErrors.typeError;
 import java.io.Serializable;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.NamedOperation;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.support.Guards;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.NamedOperation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.support.Guards;
 import org.openjdk.nashorn.internal.runtime.linker.NashornCallSiteDescriptor;
 
 /**

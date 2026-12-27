@@ -49,7 +49,6 @@ import javax.script.ScriptEngine;
 import javax.script.ScriptEngineFactory;
 import javax.script.ScriptEngineManager;
 import javax.script.ScriptException;
-import jdk.dynalink.DynamicLinker;
 import org.openjdk.nashorn.api.javaaccess.test.Person;
 import org.openjdk.nashorn.api.javaaccess.test.SharedObject;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
@@ -186,10 +185,6 @@ public class MultipleEngineTest {
         final List<String> command = new ArrayList<>(Arrays.asList(
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp", System.getProperty("java.class.path")));
-        final String modules = System.getProperty("jdk.module.path");
-        if (modules != null) {
-            command.addAll(Arrays.asList("--module-path", modules, "--add-modules", "org.openjdk.nashorn"));
-        }
         command.add(MultipleEngineTest.class.getName());
         final Process process = new ProcessBuilder(command).inheritIO().start();
         if (!process.waitFor(30, TimeUnit.SECONDS)) {
@@ -285,12 +280,6 @@ public class MultipleEngineTest {
 
     private static void awaitUnload(final ReferenceQueue<ClassLoader> queue, final WeakReference<ClassLoader> retired,
             final String expression) throws Exception {
-        // Only the JDK's own Dynalink still adapts the shared identity handle.
-        // The private linker must pass without any host intervention.
-        if (DynamicLinker.class.getClassLoader() != NashornScriptEngineFactory.class.getClassLoader()
-                && Double.parseDouble(System.getProperty("java.specification.version")) >= 21) {
-            NashornPluginHost.afterPluginUnload();
-        }
         Reference<? extends ClassLoader> collected = null;
         for (int i = 0; i < 40 && collected == null; i++) {
             System.gc();

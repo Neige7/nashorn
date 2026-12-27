@@ -3,16 +3,13 @@ plugins {
     id 'com.gradleup.shadow' version '8.3.8'
 }
 
-def java8 = project.hasProperty('java8')
-
 dependencies {
     // 直接处理当前仓库构建的引擎
-    implementation files('../../../build/nashorn/' + (java8 ? 'java8/dist/nashorn-java8.jar' : 'dist/nashorn.jar'))
+    implementation files('../../../build/nashorn/dist/nashorn.jar')
 }
 
 shadowJar {
-    archiveFileName = java8 ? 'relocated-java8.jar' : 'relocated.jar'
+    archiveFileName = 'relocated.jar'
     relocate 'org.openjdk.nashorn', 'relocated.engine'
     mergeServiceFiles()
-    exclude 'module-info.class'
 }

@@ -60,6 +60,8 @@
 
 package org.openjdk.nashorn.internal.dynalink.beans;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Modifier;
 import java.security.AccessControlContext;
 import java.security.AccessController;
@@ -70,6 +72,22 @@ import org.openjdk.nashorn.internal.dynalink.internal.AccessControlContextFactor
  * A utility class to check whether a given class is in a package with restricted access e.g. "sun.*" etc.
  */
 class CheckRestrictedPackage {
+    // Class.getModule() and Module.isExported(String) appeared in Java 9.
+    private static final MethodHandle IS_EXPORTED = exportCheck();
+
+    private static MethodHandle exportCheck() {
+        try {
+            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            final MethodHandle module = lookup.unreflect(Class.class.getMethod("getModule"));
+            final MethodHandle exported = lookup.unreflect(module.type().returnType().getMethod("isExported", String.class));
+            return MethodHandles.filterArguments(exported, 0, module);
+        } catch (final NoSuchMethodException e) {
+            return null;
+        } catch (final IllegalAccessException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
     @SuppressWarnings("removal")
     private static final AccessControlContext NO_PERMISSIONS_CONTEXT =
             AccessControlContextFactory.createAccessControlContext();
@@ -92,6 +110,17 @@ class CheckRestrictedPackage {
             return false;
         }
         final String pkgName = name.substring(0, i);
+        if (IS_EXPORTED != null) {
+            try {
+                if (!(boolean) IS_EXPORTED.invokeExact(clazz, pkgName)) {
+                    return true;
+                }
+            } catch (final RuntimeException | Error e) {
+                throw e;
+            } catch (final Throwable e) {
+                throw new AssertionError(e);
+            }
+        }
         final SecurityManager sm = System.getSecurityManager();
         if(sm == null) {
             // No further restrictions if we don't have a security manager

@@ -25,21 +25,21 @@
 
 package org.openjdk.nashorn.internal.runtime.linker;
 
-import static jdk.dynalink.StandardNamespace.METHOD;
-import static jdk.dynalink.StandardOperation.GET;
+import static org.openjdk.nashorn.internal.dynalink.StandardNamespace.METHOD;
+import static org.openjdk.nashorn.internal.dynalink.StandardOperation.GET;
 import static org.openjdk.nashorn.internal.runtime.linker.JavaAdapterBytecodeGenerator.SUPER_PREFIX;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.Operation;
-import jdk.dynalink.beans.BeansLinker;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.LinkRequest;
-import jdk.dynalink.linker.LinkerServices;
-import jdk.dynalink.linker.TypeBasedGuardingDynamicLinker;
-import jdk.dynalink.linker.support.Lookup;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.Operation;
+import org.openjdk.nashorn.internal.dynalink.beans.BeansLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
+import org.openjdk.nashorn.internal.dynalink.linker.TypeBasedGuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.support.Lookup;
 import org.openjdk.nashorn.internal.runtime.ScriptRuntime;
 
 /**

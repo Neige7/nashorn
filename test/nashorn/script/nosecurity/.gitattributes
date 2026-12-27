@@ -1,0 +1,6 @@
+# 语法树位置按字符计数，保留测试脚本的 LF 换行
+JDK-8185252.js text eol=lf
+parserapi*.js text eol=lf
+parsertests/*.js text eol=lf
+parsernegativetests/*.js text eol=lf
+treeapi/*.js text eol=lf

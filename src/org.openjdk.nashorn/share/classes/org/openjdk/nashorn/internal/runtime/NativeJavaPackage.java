@@ -31,12 +31,12 @@ import static org.openjdk.nashorn.internal.runtime.UnwarrantedOptimismException.
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.beans.BeansLinker;
-import jdk.dynalink.beans.StaticClass;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.LinkRequest;
-import jdk.dynalink.linker.support.Guards;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.beans.BeansLinker;
+import org.openjdk.nashorn.internal.dynalink.beans.StaticClass;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.support.Guards;
 import org.openjdk.nashorn.internal.lookup.MethodHandleFactory;
 import org.openjdk.nashorn.internal.lookup.MethodHandleFunctionality;
 import org.openjdk.nashorn.internal.objects.annotations.Attribute;
@@ -81,6 +81,7 @@ public final class NativeJavaPackage extends ScriptObject {
 
     /** Full name of package (includes path.) */
     private final String name;
+    private final String prefix;
 
     /**
      * Public constructor to be accessible from {@link org.openjdk.nashorn.internal.objects.Global}
@@ -90,6 +91,7 @@ public final class NativeJavaPackage extends ScriptObject {
     public NativeJavaPackage(final String name, final ScriptObject proto) {
         super(proto, null);
         this.name = name;
+        this.prefix = name.isEmpty() ? "" : name.concat(".");
     }
 
     @Override
@@ -116,6 +118,11 @@ public final class NativeJavaPackage extends ScriptObject {
      */
     public String getName() {
         return name;
+    }
+
+    /** Qualifies a simple name without caching the result of class lookup. */
+    public String qualify(final String simpleName) {
+        return prefix.isEmpty() ? simpleName : prefix.concat(simpleName);
     }
 
     @Override
@@ -226,7 +233,7 @@ public final class NativeJavaPackage extends ScriptObject {
     }
 
     private Object createProperty(final String propertyName) {
-        final String fullName     = name.isEmpty() ? propertyName : name + "." + propertyName;
+        final String fullName     = qualify(propertyName);
         final Context context = Context.getContext();
 
         Class<?> javaClass = null;

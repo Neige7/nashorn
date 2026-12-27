@@ -26,8 +26,8 @@
 package org.openjdk.nashorn.api.linker;
 
 import java.util.List;
-import jdk.dynalink.linker.GuardingDynamicLinker;
-import jdk.dynalink.linker.GuardingDynamicLinkerExporter;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinkerExporter;
 import org.openjdk.nashorn.internal.runtime.linker.Bootstrap;
 
 /**

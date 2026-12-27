@@ -41,9 +41,9 @@
   <target name="compile" depends="prepare" description="Compiles the nasgen sources">
     <javac srcdir="${src.dir}"
            destdir="${nasgen.build.classes.dir}"
-           debug="${javac.debug}"
+           debug="${javac.debug}" release="8" encoding="UTF-8"
            includeantruntime="false" fork="true">
-      <compilerarg line="${nasgen.module.imports}"/>
+      <classpath><fileset dir="${nasgen.deps.dir}" includes="*.jar"/></classpath>
       <compilerarg value="-Xlint:unchecked"/>
       <compilerarg value="-Xlint:deprecation"/>
       <compilerarg value="-XDignore.symbol.file"/>

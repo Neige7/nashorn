@@ -17,8 +17,9 @@ import javax.script.ScriptEngineFactory;
 /** Compare several engines sharing the host's classes with a JAR per plugin, keeping the host alive. */
 public final class EngineFootprint {
     private static final String FACTORY = "org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory";
+    private static volatile Object retained;
     private static final MemoryPoolMXBean META = ManagementFactory.getMemoryPoolMXBeans().stream()
-            .filter(pool -> "Metaspace".equals(pool.getName())).findFirst().orElseThrow();
+            .filter(pool -> "Metaspace".equals(pool.getName())).findFirst().get();
     private static final int COUNT = 4;
 
     private static CompiledScript exercise(ClassLoader loader) throws Exception {
@@ -26,7 +27,7 @@ public final class EngineFootprint {
         if (type.getClassLoader() != loader) throw new AssertionError("Unexpected factory loader");
         ScriptEngine engine = ((ScriptEngineFactory)type.getDeclaredConstructor().newInstance()).getScriptEngine();
         Class<?> staticClass = engine.eval("Java.type('java.lang.Integer')").getClass();
-        String linker = staticClass.getPackageName().replace(".beans", "") + ".DynamicLinker";
+        String linker = staticClass.getPackage().getName().replace(".beans", "") + ".DynamicLinker";
         if (!linker.equals(System.getProperty("linker.class"))) throw new AssertionError(staticClass);
         engine.eval("var A=Java.type('java.util.ArrayList'), a=new A(); a.add(41);" +
                 "var f=new java.util.function.IntUnaryOperator(function(x){ return x+1 });" +
@@ -70,10 +71,11 @@ public final class EngineFootprint {
                 thread.setContextClassLoader(loader);
                 scripts.add(exercise(loader));
             }
-            long[] held = sample();
-            Reference.reachabilityFence(scripts);
-            return held;
+            // Keep scripts live through both GC requests, including on Java 8.
+            retained = scripts;
+            return sample();
         } finally {
+            retained = null;
             thread.setContextClassLoader(previous);
             for (URLClassLoader child : children) child.close();
         }

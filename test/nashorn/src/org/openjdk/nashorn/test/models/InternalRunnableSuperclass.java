@@ -25,7 +25,7 @@
 
 package org.openjdk.nashorn.test.models;
 
-import jdk.dynalink.beans.StaticClass;
+import org.openjdk.nashorn.internal.dynalink.beans.StaticClass;
 import org.openjdk.nashorn.internal.test.models.InternalRunnable;
 
 /**

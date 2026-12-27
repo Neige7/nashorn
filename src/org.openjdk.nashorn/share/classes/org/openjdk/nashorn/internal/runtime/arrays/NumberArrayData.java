@@ -32,7 +32,7 @@ import static org.openjdk.nashorn.internal.runtime.ScriptRuntime.UNDEFINED;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.util.Arrays;
-import jdk.dynalink.linker.support.TypeUtilities;
+import org.openjdk.nashorn.internal.dynalink.linker.support.TypeUtilities;
 import org.openjdk.nashorn.internal.runtime.JSType;
 
 /**

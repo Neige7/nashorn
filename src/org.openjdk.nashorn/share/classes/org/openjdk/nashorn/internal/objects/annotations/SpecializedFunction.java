@@ -30,8 +30,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.lang.invoke.MethodHandle;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.UnwarrantedOptimismException;
 

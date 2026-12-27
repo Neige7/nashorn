@@ -38,16 +38,16 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.function.Supplier;
 import javax.script.Bindings;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.SecureLookupSupplier;
-import jdk.dynalink.linker.ConversionComparator;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.GuardingDynamicLinker;
-import jdk.dynalink.linker.GuardingTypeConverterFactory;
-import jdk.dynalink.linker.LinkRequest;
-import jdk.dynalink.linker.LinkerServices;
-import jdk.dynalink.linker.support.Guards;
-import jdk.dynalink.linker.support.Lookup;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.SecureLookupSupplier;
+import org.openjdk.nashorn.internal.dynalink.linker.ConversionComparator;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingTypeConverterFactory;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
+import org.openjdk.nashorn.internal.dynalink.linker.support.Guards;
+import org.openjdk.nashorn.internal.dynalink.linker.support.Lookup;
 import org.openjdk.nashorn.api.scripting.JSObject;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.openjdk.nashorn.api.scripting.ScriptUtils;
@@ -102,14 +102,9 @@ final class NashornLinker implements GuardingDynamicLinker, GuardingTypeConverte
 
     @Override
     public GuardedInvocation convertToType(final Class<?> sourceType, final Class<?> targetType, final Supplier<MethodHandles.Lookup> lookupSupplier) throws Exception {
-        Bootstrap.releaseIdentity(sourceType, targetType);
         GuardedInvocation gi = convertToTypeNoCast(sourceType, targetType, lookupSupplier);
         if(gi == null) {
             gi = getSamTypeConverter(sourceType, targetType, lookupSupplier);
-        } else if (Bootstrap.PRIVATE_ENGINE && ClassCache.isHostClass(sourceType) && ClassCache.isHostClass(targetType)) {
-            // Mark a plugin-specific conversion between two host classes as
-            // lookup-dependent. JDK Dynalink would cache it on a host class.
-            lookupSupplier.get();
         }
         return gi == null ? null : Bootstrap.adaptConverter(gi, MH.type(targetType, sourceType));
     }

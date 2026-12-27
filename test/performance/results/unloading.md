@@ -10,7 +10,7 @@
 
 1. 宿主停止该插件的任务和回调。共享引擎还需注销插件扩展、释放绑定、监听器和持有插件对象的脚本引用。
 2. 恢复线程上下文类加载器，关闭可关闭的插件加载器，释放宿主持有的插件引用，让插件调用栈退出。
-3. 仅主线包在 JDK 21 及以上需要额外处理。将 [NashornPluginHost.java](../../nashorn/src/org/openjdk/nashorn/api/scripting/test/NashornPluginHost.java) 放到常驻宿主的源码中，按需修改包名。由宿主执行 `NashornPluginHost.afterPluginUnload();`。一次卸载多个插件时，整批退出后调用一次即可。
+3. 仅 15.10.5 主线包在 JDK 21 及以上需要额外处理。将 [NashornPluginHost.java](NashornPluginHost.java) 放到常驻宿主的源码中，按需修改包名。由宿主执行 `NashornPluginHost.afterPluginUnload();`。一次卸载多个插件时，整批退出后调用一次即可。15.11.0 的统一包已无需这一步。
 
 示例只依赖 JDK 公开 API，未打入引擎。它在宿主中创建一个独立加载器定义的标记类型，借助一次 `asType` 覆盖 JVM 共享恒等句柄最近一次软缓存。它会替换这一项缓存，其他调用方下次可能重新适配。它不扫描引用、不触发 GC，也无法移除其他线程、插件管理器或并发执行中的脚本仍持有的对象。缓存策略属于 HotSpot 实现细节，其他 JVM 或将来版本需重新验证。
 

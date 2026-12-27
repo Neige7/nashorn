@@ -26,7 +26,7 @@
 package org.openjdk.nashorn.internal.objects;
 
 import java.util.concurrent.atomic.AtomicReferenceArray;
-import jdk.dynalink.beans.StaticClass;
+import org.openjdk.nashorn.internal.dynalink.beans.StaticClass;
 import org.openjdk.nashorn.internal.objects.annotations.Constructor;
 import org.openjdk.nashorn.internal.objects.annotations.ScriptClass;
 import org.openjdk.nashorn.internal.runtime.Context;
@@ -120,8 +120,7 @@ public final class NativeJavaImporter extends ScriptObject {
                     return obj;
                 }
             } else if (obj instanceof NativeJavaPackage) {
-                final String pkgName  = ((NativeJavaPackage)obj).getName();
-                final String fullName = pkgName.isEmpty() ? name : (pkgName + "." + name);
+                final String fullName = ((NativeJavaPackage)obj).qualify(name);
                 final Context context = Global.instance().getContext();
                 try {
                     return StaticClass.forClass(context.findClass(fullName));

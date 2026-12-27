@@ -25,10 +25,10 @@
 
 package org.openjdk.nashorn.internal.objects;
 
-import static jdk.dynalink.StandardNamespace.METHOD;
-import static jdk.dynalink.StandardNamespace.PROPERTY;
-import static jdk.dynalink.StandardOperation.GET;
-import static jdk.dynalink.StandardOperation.SET;
+import static org.openjdk.nashorn.internal.dynalink.StandardNamespace.METHOD;
+import static org.openjdk.nashorn.internal.dynalink.StandardNamespace.PROPERTY;
+import static org.openjdk.nashorn.internal.dynalink.StandardOperation.GET;
+import static org.openjdk.nashorn.internal.dynalink.StandardOperation.SET;
 import static org.openjdk.nashorn.internal.lookup.Lookup.MH;
 import static org.openjdk.nashorn.internal.runtime.ECMAErrors.typeError;
 import static org.openjdk.nashorn.internal.runtime.ScriptRuntime.UNDEFINED;
@@ -42,14 +42,14 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.Operation;
-import jdk.dynalink.beans.BeansLinker;
-import jdk.dynalink.beans.StaticClass;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.GuardingDynamicLinker;
-import jdk.dynalink.linker.LinkRequest;
-import jdk.dynalink.linker.support.SimpleLinkRequest;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.Operation;
+import org.openjdk.nashorn.internal.dynalink.beans.BeansLinker;
+import org.openjdk.nashorn.internal.dynalink.beans.StaticClass;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.support.SimpleLinkRequest;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.openjdk.nashorn.internal.lookup.Lookup;
 import org.openjdk.nashorn.internal.objects.annotations.Attribute;

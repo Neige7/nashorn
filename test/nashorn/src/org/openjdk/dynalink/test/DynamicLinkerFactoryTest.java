@@ -24,8 +24,8 @@
  */
 package org.openjdk.dynalink.test;
 
-import static jdk.dynalink.StandardNamespace.PROPERTY;
-import static jdk.dynalink.StandardOperation.GET;
+import static org.openjdk.nashorn.internal.dynalink.StandardNamespace.PROPERTY;
+import static org.openjdk.nashorn.internal.dynalink.StandardOperation.GET;
 
 import java.lang.invoke.CallSite;
 import java.lang.invoke.MethodHandle;
@@ -35,12 +35,12 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineManager;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.DynamicLinker;
-import jdk.dynalink.DynamicLinkerFactory;
-import jdk.dynalink.Operation;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.support.SimpleRelinkableCallSite;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
+import org.openjdk.nashorn.internal.dynalink.Operation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.support.SimpleRelinkableCallSite;
 import org.openjdk.nashorn.api.scripting.AbstractJSObject;
 import org.testng.Assert;
 import org.testng.annotations.Test;

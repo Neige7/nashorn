@@ -16,12 +16,18 @@ if args[:1] == ["--third"]:
     args = args[2:]
     output_dir = work / "three-way"
     output_dir.mkdir(exist_ok=True)
+plugin_import = args[:1] == ["--plugin-import"]
+if plugin_import:
+    args = ["^bench[.]ImportBenchmark[.]importerMiss64$", *args[1:]]
 footprint = args == ["--footprint"]
 
 
 def engine_path(revision):
     source = revision.removesuffix("+cache-import-misses")
     options = ["-Dnashorn.args=--cache-import-misses"] if source != revision else []
+    # Only historical snapshots had a second artifact.
+    if source == "working-java8":
+        raise ValueError("Use working for the unified engine on all JDKs")
     java8 = source.endswith("-java8")
     source = source.removesuffix("-java8")
     snapshot = root if source == "working" else work / source
@@ -51,8 +57,13 @@ for index, revision in enumerate(revisions + revisions[::-1], 1):
     snapshot, engine, jar, options = artifacts[revision]
     properties = (snapshot / "make/nashorn/project.properties").read_text(encoding="utf-8")
     version = next(line.split("=")[1] for line in properties.splitlines() if line.startswith("nashorn.version="))
-    cp = os.pathsep.join(map(str, [work / "harness/classes", work / "harness/dependency/*",
-                                  jar, engine / "dependencies/9.11.1/*"]))
+    paths = [work / "harness/classes", work / "harness/dependency/*"]
+    if plugin_import:
+        options = [*options, "-Dimport.plugin.jar=" + str(jar)]
+    else:
+        paths.append(jar)
+    paths.append(engine / "dependencies/9.11.1/*")
+    cp = os.pathsep.join(map(str, paths))
     if footprint:
         result = subprocess.check_output([java, *options, "-Xms512m", "-Xmx512m", "-XX:+UseG1GC",
                                           "-cp", cp, "bench.CompiledFootprint"], text=True)

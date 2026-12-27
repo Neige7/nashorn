@@ -35,7 +35,7 @@ import java.util.Arrays;
 /**
  * Superclass for Nashorn class loader classes.
  */
-abstract class NashornLoader extends ModuleSupport {
+abstract class NashornLoader extends ClassLoader {
     NashornLoader(final ClassLoader parent) {
         super(parent);
     }

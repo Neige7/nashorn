@@ -1,2 +1,2 @@
-[jdk.dynalink.beans.CallerSensitiveDynamicMethod Class java.lang.Class.forName(String)]
-[jdk.dynalink.beans.SimpleDynamicMethod String java.lang.String.valueOf(char)]
+[org.openjdk.nashorn.internal.dynalink.beans.CallerSensitiveDynamicMethod Class java.lang.Class.forName(String)]
+[org.openjdk.nashorn.internal.dynalink.beans.SimpleDynamicMethod String java.lang.String.valueOf(char)]

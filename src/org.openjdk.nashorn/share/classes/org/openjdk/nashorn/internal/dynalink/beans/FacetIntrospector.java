@@ -95,6 +95,51 @@ abstract class FacetIntrospector {
      */
     abstract Map<String, MethodHandle> getInnerClassGetters();
 
+    // Resolve only JDK methods here. Retaining components would pin their defining loader.
+    private static final Method RECORD_COMPONENTS;
+    private static final Method COMPONENT_ACCESSOR;
+
+    static {
+        Method components = null;
+        Method accessor = null;
+        try {
+            components = Class.class.getMethod("getRecordComponents");
+            accessor = components.getReturnType().getComponentType().getMethod("getAccessor");
+        } catch (final NoSuchMethodException e) {
+            if (components != null) {
+                throw new ExceptionInInitializerError(e);
+            }
+        }
+        RECORD_COMPONENTS = components;
+        COMPONENT_ACCESSOR = accessor;
+    }
+
+    Collection<Method> getRecordComponentGetters() {
+        if (!instance || RECORD_COMPONENTS == null || clazz.getSuperclass() == null
+                || !"java.lang.Record".equals(clazz.getSuperclass().getName())) {
+            return Collections.emptyList();
+        }
+        try {
+            final Object[] components = (Object[]) RECORD_COMPONENTS.invoke(clazz);
+            if (components == null) {
+                return Collections.emptyList();
+            }
+            final Collection<Method> getters = new ArrayList<>(components.length);
+            for (final Object component : components) {
+                final Method getter = membersLookup.getAccessibleMethod((Method) COMPONENT_ACCESSOR.invoke(component));
+                if (getter != null) {
+                    getters.add(getter);
+                }
+            }
+            return getters;
+        } catch (final ReflectiveOperationException e) {
+            if (e.getCause() instanceof SecurityException) {
+                return Collections.emptyList();
+            }
+            throw new IllegalStateException(e);
+        }
+    }
+
     /**
      * Returns the fields for the class facet.
      * @return the fields for the class facet.

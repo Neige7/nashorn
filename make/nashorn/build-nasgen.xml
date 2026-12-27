@@ -25,37 +25,36 @@
     <description>Builds and runs nasgen.</description>
     <import file="build.xml"/>
 
-    <target name="build-nasgen" depends="get-deps">
+    <target name="build-nasgen" depends="get-deps" unless="compile.suppress.jar">
+        <delete dir="${build.dir}/nasgen/classes"/>
         <ant inheritAll="false" dir="${nashorn.make.dir}/buildtools/nasgen"
-            antfile="build.xml" target="jar">
-            <property name="nasgen.modules.dir" location="${deps.dir}"/>
+            antfile="build.xml" target="compile">
+            <property name="nasgen.deps.dir" location="${deps.dir}"/>
             <property name="nasgen.build.dir" location="${build.dir}/nasgen"/>
         </ant>
     </target>
 
-    <target name="run-nasgen" depends="build-nasgen">
-        <property name="module.path" location="${deps.dir}"/>
+    <target name="run-nasgen" depends="build-nasgen" unless="compile.suppress.jar">
         <java classname="${nasgen.tool}" fork="true" failonerror="true">
             <classpath>
                 <pathelement location="${basedir}/jcov2/lib/jcov_j2se_rt.jar"/>
-                <pathelement location="${build.dir}/nasgen/dist/nasgen.jar"/>
+                <pathelement location="${build.dir}/nasgen/classes"/>
+                <fileset dir="${deps.dir}" includes="*.jar"/>
             </classpath>
-            <jvmarg line="--module-path ${module.path}"/>
-            <jvmarg line="${nasgen.module.imports}"/>
             <arg value="${nashorn.module.classes.dir}"/>
             <arg value="org.openjdk.nashorn.internal.objects"/>
             <arg value="${nashorn.module.classes.dir}"/>
         </java>
     </target>
 
-    <target name="run-nasgen-eclipse" depends="load-properties">
+    <target name="run-nasgen-eclipse" depends="build-nasgen">
         <mkdir dir="${basedir}/build/eclipse/.nasgentmp"/>
 
         <java classname="org.openjdk.nashorn.internal.tools.nasgen.Main" fork="true" failonerror="true">
             <classpath>
-                <pathelement location="${basedir}/buildtools/nasgen/dist/nasgen.jar"/>
+                <pathelement location="${build.dir}/nasgen/classes"/>
+                <fileset dir="${deps.dir}" includes="*.jar"/>
             </classpath>
-            <jvmarg line="${nasgen.module.imports}"/>
             <arg value="${basedir}/build/eclipse"/>
             <arg value="org.openjdk.nashorn.internal.objects"/>
             <arg value="${basedir}/build/eclipse/.nasgentmp"/>

@@ -30,13 +30,13 @@ import static org.openjdk.nashorn.internal.lookup.Lookup.MH;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.util.function.Supplier;
-import jdk.dynalink.linker.ConversionComparator;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.GuardingDynamicLinker;
-import jdk.dynalink.linker.GuardingTypeConverterFactory;
-import jdk.dynalink.linker.LinkRequest;
-import jdk.dynalink.linker.LinkerServices;
-import jdk.dynalink.linker.support.TypeUtilities;
+import org.openjdk.nashorn.internal.dynalink.linker.ConversionComparator;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingTypeConverterFactory;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
+import org.openjdk.nashorn.internal.dynalink.linker.support.TypeUtilities;
 import org.openjdk.nashorn.internal.objects.Global;
 import org.openjdk.nashorn.internal.runtime.ConsString;
 import org.openjdk.nashorn.internal.runtime.JSType;
@@ -96,7 +96,7 @@ final class NashornPrimitiveLinker implements GuardingDynamicLinker, GuardingTyp
      * @param sourceType the source type to convert from
      * @param targetType1 one candidate target type
      * @param targetType2 another candidate target type
-     * @return one of {@link jdk.dynalink.linker.ConversionComparator.Comparison} values signifying which
+     * @return one of {@link org.openjdk.nashorn.internal.dynalink.linker.ConversionComparator.Comparison} values signifying which
      * target type should be favored for conversion.
      */
     @Override

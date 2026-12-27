@@ -113,6 +113,10 @@ abstract class AbstractJavaLinker implements GuardingDynamicLinker {
         this.assignableGuard = assignableGuard;
 
         final FacetIntrospector introspector = createFacetIntrospector();
+        // Register component accessors first. A JavaBeans getter must not hide a component.
+        for (final Method getter : introspector.getRecordComponentGetters()) {
+            setPropertyGetter(getter, 0);
+        }
         // Add methods and properties
         for(final Method method: introspector.getMethods()) {
             final String name = method.getName();
@@ -264,7 +268,8 @@ abstract class AbstractJavaLinker implements GuardingDynamicLinker {
      */
     private static SingleDynamicMethod createDynamicMethod(final Executable m) {
         for (final java.lang.annotation.Annotation annotation : m.getDeclaredAnnotations()) {
-            if ("sun.reflect.CallerSensitive".equals(annotation.annotationType().getName())) {
+            final String name = annotation.annotationType().getName();
+            if ("sun.reflect.CallerSensitive".equals(name) || "jdk.internal.reflect.CallerSensitive".equals(name)) {
                 return new CallerSensitiveDynamicMethod(m);
             }
         }

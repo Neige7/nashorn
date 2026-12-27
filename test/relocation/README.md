@@ -15,25 +15,19 @@ ant -k -f test/relocation/build.xml verify
 
 每组的 HTML 和 XML 报告位于 `build/relocation/<组名>/reports/`。下表的数字为 TestNG 方法执行数，不代表断言数量或分支覆盖率。
 
-## Java 8 和插件卸载
+## 15.11.0 统一包和插件卸载
 
-在 JDK 21 下打包 Java 8 兼容版。两个插件的输出名均为 `relocated-java8.jar`，可以和主线产物共存。
+打包一次后，在每套 JDK 下执行 `ant -k -f test/relocation/build.xml verify`。原包始终为 `nashorn.jar`，两种插件的输出名均为 `relocated.jar`。不再使用 `-Pjava8` 或独立的 Java 8 产物。测试进程会隔离 JDK 8 至 14 的内置 Nashorn，应用可显式选择工厂，无需复制这些启动参数。
 
-```sh
-ant -f make/nashorn/build.xml jar-java8
-mvn -f test/relocation/maven/pom.xml -Pjava8 package
-gradle -p test/relocation/gradle shadowJar -Pjava8
-```
-
-切换到目标 JDK 后执行 `ant -k -f test/relocation/build.xml verify`。Ant 在 Java 8 上自动选择兼容包及其私有 Dynalink 服务，在其他版本上选择主线包。在 JDK 8 和 11 上隔离内置引擎，并检查按名称发现的工厂身份。请勿将测试进程的扩展目录或模块限制复制到应用启动参数中。
+每组 440 项。新增的 `EngineCompatibilityTest` 检查引擎和链接器的实际加载来源、两份服务声明、许可声明、全部 class 的版本上限和版本目录。它还验证导入根包及多包查找顺序、未导出包与公开接口、record 组件与 JavaBean getter 的优先级。模块测试需要 JDK 9，record 测试使用 JDK 16 及以上的编译器，两项 sealed 测试需要 JDK 17。
 
 回收测试保持一个引擎存活，分别释放用过接口回调、重载调用、插件类型数组转换的加载器，还会创建并卸载一份插件私有的 Nashorn。私有引擎通过集合、接口代理、JS 扩展方法和编译脚本验证字符串属性和数组转换。最后再次调用存活插件。
 
-15.10.5 起，卸载测试使用 JVM 默认软引用策略。Java 8 兼容包独立通过。主线包使用 JDK 自带的 Dynalink，在 JDK 21 及以上由测试宿主在释放插件后调用一次 [NashornPluginHost.afterPluginUnload()](../nashorn/src/org/openjdk/nashorn/api/scripting/test/NashornPluginHost.java)。这个示例必须放在常驻宿主中，未打入引擎。详见[有无宿主协助的对照](../performance/results/unloading.md)。
+三套测试均使用 JVM 默认软引用策略，不调用宿主缓存清理方法。参见[统一包验证](../performance/results/unified.md)和[旧版对照](../performance/results/unloading.md)。
 
 ## 15.9.0 关键字别名与扩展方法
 
-三套互操作测试复用相同的 `KeywordAliasTest`、`ExtensionMethodTest` 和 `MultipleEngineTest`。主线和 Java 8 分别打包。请用 UTF-8 编译包含中文关键字的 Java 测试。
+三套互操作测试复用相同的 `KeywordAliasTest`、`ExtensionMethodTest` 和 `MultipleEngineTest`。请用 UTF-8 编译包含中文关键字的 Java 测试。
 
 - 别名测试检查常量赋值、块作用域、嵌套函数、原关键字、属性名、Unicode 转义、正则和字符串。验证 `Parser.create`、`eval`、`load`、`Function`、跨绑定复用编译脚本和无效配置。完整测试还用同一段源码交替启用 `declare:var` 与 `declare:let`，核对磁盘缓存隔离。
 - 扩展测试从缺失方法开始，依次注册、替换、注销和重新注册，检查点号及动态下标调用、方法保存、线程切换、宿主对象及参数转换、接口继承和同名成员优先级。一个引擎的不同全局环境共享注册项，各自的 JS 原型仍可覆盖它。
@@ -144,7 +138,7 @@ done
 
 后两项使用 JDK 17 起提供的密封类型，在更早的 JDK 上跳过。[三版本测试与性能结果](../performance/results/dispatch.md)
 
-## 复用的 28 个测试类
+## 15.11.0 复用的 31 个测试类
 
 源码位于 [Java 成员访问](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/)、[脚本 API](../nashorn/src/org/openjdk/nashorn/api/scripting/test/)、[运行时](../nashorn/src/org/openjdk/nashorn/internal/runtime/test/) 和 [适配器](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/)。
 
@@ -159,7 +153,10 @@ done
 | ArrayConversionTest | 14 | 一维与多维数组、稀疏数组缩短与切片、跨位图边界的空位与副本独立性、布尔值、List、精确小数、转换异常与重试、歧义及可变参数 | 大型稀疏数组的内存开销 |
 | ConsStringTest（javaaccess） | 3 | 拼接字符串传入 Java、镜像和对象数组 | 同一调用点交替使用 String 与拼接结果 |
 | InvocableTest | 21 | 函数和方法调用、跨引擎拒绝、上下文切换、接口、默认方法、变参、异常 | 代理生命周期、跨线程回调时上下文恢复 |
-| ScriptEngineTest | 43 | 工厂、eval、编译、跨上下文复用、参数、事件、输出、函数式接口、嵌套异常恢复、Map、List 和 Set | 多层异步回调 |
+| ScriptEngineTest | 49 | 工厂、eval、编译、跨上下文复用、动态导入、查找顺序和缓存、参数、事件、输出、函数式接口、嵌套异常恢复、Map、List 和 Set | 多层异步回调 |
+| EngineCompatibilityTest | 4 | 单 JAR 及服务、字节码版本、模块导出、record 组件、根包及多包导入 | 自定义模块层中的导出规则 |
+| KeywordAliasTest | 3 | 关键字别名语义、编译入口、配置校验 | 多语言标识符组合 |
+| ExtensionMethodTest | 22 | Java 和 JS 扩展的注册与撤销、重载、动态名称、跨线程及跨引擎隔离 | 高频并发更新 |
 | ScopeTest | 34 | 多全局对象、Bindings、访问器、跨上下文字面量原型隔离、基本类型 getter 与缺失属性切换、Java 方法回退、递归 eval、并发读写和子线程异常传递 | 动态属性名访问 |
 | MultipleEngineTest | 3 | 双向变量及原型隔离、同名类与接口隔离、模拟插件卸载 | 真实插件热重载 |
 | ScriptObjectMirrorTest | 14 | 反射、构造、成员、缓冲区、转换、this、跨全局对象参数解包和调用方数组独立性 | 跨引擎传递嵌套镜像及身份一致性 |
@@ -175,7 +172,7 @@ done
 | JDK_8081015_Test | 4 | JS 数组转换到 Collection、Deque、List、Queue | Set 的显式转换契约、只读集合 |
 | AddAndRemoveOnListAdapterOutsideOfJavaScriptContextTest | 11 | 离开 JS 上下文后增删、首尾操作、空集合与负索引边界、迭代器、子列表和重复值删除 | 并发访问边界 |
 | JDK_8186807_Test | 1 | JS 函数传给 JSObject 时包装为镜像 | 异常回调中的镜像和上下文恢复 |
-| [DynamicLinkerFactoryTest](../nashorn/src/org/openjdk/dynalink/test/DynamicLinkerFactoryTest.java) | 2 | 通过 Dynalink 导出的链接器读取 JSObject 和镜像属性 | 在隔离加载器下发现服务 |
+| [DynamicLinkerFactoryTest](../nashorn/src/org/openjdk/dynalink/test/DynamicLinkerFactoryTest.java) | 3 | 通过私有 Dynalink 导出的链接器读取 JSObject 和镜像属性、重链接计数隔离 | 在隔离加载器下发现服务 |
 | JSTypeTest | 7 | 原始值识别、布尔、数值、字符串及有符号和无符号转换 | Java 自定义 Number 子类边界 |
 | ContextTest | 3 | 内部上下文求值、编译错误和对象反射 | 嵌套调用抛错后恢复旧 Global |
 

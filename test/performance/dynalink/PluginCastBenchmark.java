@@ -3,8 +3,8 @@ package bench;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.TimeUnit;
-import jdk.dynalink.DynamicLinker;
-import jdk.dynalink.DynamicLinkerFactory;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
 import org.openjdk.jmh.annotations.*;
 
 /** Keep plugin classes alive while measuring conversion separately from class loading. */

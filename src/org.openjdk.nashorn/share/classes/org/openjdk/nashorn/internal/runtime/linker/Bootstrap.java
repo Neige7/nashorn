@@ -35,18 +35,18 @@ import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodType;
 import java.util.Collections;
 import java.util.List;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.DynamicLinker;
-import jdk.dynalink.DynamicLinkerFactory;
-import jdk.dynalink.beans.BeansLinker;
-import jdk.dynalink.beans.StaticClass;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.GuardingDynamicLinker;
-import jdk.dynalink.linker.LinkRequest;
-import jdk.dynalink.linker.LinkerServices;
-import jdk.dynalink.linker.MethodTypeConversionStrategy;
-import jdk.dynalink.linker.TypeBasedGuardingDynamicLinker;
-import jdk.dynalink.linker.support.TypeUtilities;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
+import org.openjdk.nashorn.internal.dynalink.beans.BeansLinker;
+import org.openjdk.nashorn.internal.dynalink.beans.StaticClass;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
+import org.openjdk.nashorn.internal.dynalink.linker.MethodTypeConversionStrategy;
+import org.openjdk.nashorn.internal.dynalink.linker.TypeBasedGuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.support.TypeUtilities;
 import org.openjdk.nashorn.api.scripting.JSObject;
 import org.openjdk.nashorn.internal.codegen.CompilerConstants.Call;
 import org.openjdk.nashorn.internal.lookup.MethodHandleFactory;
@@ -69,13 +69,6 @@ public final class Bootstrap {
 
     private static final MethodHandle VOID_TO_OBJECT = MH.constant(Object.class, ScriptRuntime.UNDEFINED);
 
-    // Old JDKs keep the last asType adaptation strongly, even if the new
-    // signature introduces a class from an otherwise unreachable loader.
-    private static final boolean LEGACY_AS_TYPE = Double.parseDouble(System.getProperty("java.specification.version")) < 21;
-    private static final MethodType SAFE_IDENTITY_TYPE = MethodType.methodType(Object.class, String.class);
-    static final boolean PRIVATE_ENGINE = Bootstrap.class.getClassLoader() != ClassLoader.getSystemClassLoader()
-            && Bootstrap.class.getClassLoader() != DynamicLinker.class.getClassLoader();
-
     private static final BeansLinker beansLinker = new BeansLinker(Bootstrap::createMissingMemberHandler);
     private static final GuardingDynamicLinker[] prioritizedLinkers;
     private static final GuardingDynamicLinker[] fallbackLinkers;
@@ -87,12 +80,12 @@ public final class Bootstrap {
             new NashornPrimitiveLinker(),
             new BoundCallableLinker(),
             new JavaSuperAdapterLinker(beansLinker),
-            hostLinker(new JSObjectLinker(nashornBeansLinker)),
-            hostLinker(new BrowserJSObjectLinker(nashornBeansLinker)),
-            hostLinker(new ReflectionCheckLinker())
+            new JSObjectLinker(nashornBeansLinker),
+            new BrowserJSObjectLinker(nashornBeansLinker),
+            new ReflectionCheckLinker()
         };
         fallbackLinkers = new GuardingDynamicLinker[] {
-            hostLinker(new NashornStaticClassLinker(beansLinker)),
+            new NashornStaticClassLinker(beansLinker),
             nashornBeansLinker,
             new NashornBottomLinker()
         };
@@ -102,31 +95,9 @@ public final class Bootstrap {
     private Bootstrap() {
     }
 
-    // Dynalink optimizes adjacent type-based linkers by caching the matching
-    // instances on the receiver class. A JDK class must not own a plugin linker.
-    private static GuardingDynamicLinker hostLinker(final TypeBasedGuardingDynamicLinker linker) {
-        if (!PRIVATE_ENGINE) {
-            return linker;
-        }
-        return (request, services) -> {
-            final Object receiver = request.getReceiver();
-            return receiver != null && linker.canLinkType(receiver.getClass())
-                    ? linker.getGuardedInvocation(request, services) : null;
-        };
-    }
-
     static boolean isApplicationType(final Class<?> type) {
         final ClassLoader loader = type.getClassLoader();
         return loader != null && loader != ClassLoader.getSystemClassLoader();
-    }
-
-    // Dynalink adapts the VM-wide Object identity handle before consulting
-    // converter factories, and again for a direct cast with no converter.
-    // Displace that single cached adaptation with a bootstrap-only signature.
-    static void releaseIdentity(final Class<?> source, final Class<?> target) {
-        if (LEGACY_AS_TYPE && (isApplicationType(source) || isApplicationType(target))) {
-            MethodHandles.identity(Object.class).asType(SAFE_IDENTITY_TYPE);
-        }
     }
 
     /**
@@ -136,9 +107,7 @@ public final class Bootstrap {
      * @return the type converter
      */
     public static MethodHandle getTypeConverter(final Class<?> source, final Class<?> target) {
-        final MethodHandle converter = getLinkerServices().getTypeConverter(source, target);
-        releaseIdentity(source, target);
-        return converter;
+        return getLinkerServices().getTypeConverter(source, target);
     }
 
     static GuardedInvocation adaptConverter(final GuardedInvocation converter, final MethodType type) {

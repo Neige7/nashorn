@@ -25,10 +25,13 @@
 
 package org.openjdk.nashorn.internal.runtime;
 
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
-/** Keep the modular engine on the native JDK implementations. */
+/** Java 8 equivalents of the immutable collection and padding helpers. */
 public final class JdkSupport {
     private JdkSupport() {
     }
@@ -36,14 +39,28 @@ public final class JdkSupport {
     @SafeVarargs
     @SuppressWarnings("varargs")
     public static <T> List<T> listOf(final T... elements) {
-        return List.of(elements);
+        return immutableList(elements.clone());
     }
 
     public static <T> List<T> copyOf(final Collection<T> elements) {
-        return List.copyOf(elements);
+        @SuppressWarnings("unchecked")
+        final T[] snapshot = (T[]) elements.toArray();
+        return immutableList(snapshot);
+    }
+
+    private static <T> List<T> immutableList(final T[] snapshot) {
+        for (final T element : snapshot) {
+            Objects.requireNonNull(element);
+        }
+        return Collections.unmodifiableList(Arrays.asList(snapshot));
     }
 
     public static String repeat(final char c, final int count) {
-        return String.valueOf(c).repeat(count);
+        if (count == 0) {
+            return "";
+        }
+        final char[] chars = new char[count];
+        Arrays.fill(chars, c);
+        return new String(chars);
     }
 }

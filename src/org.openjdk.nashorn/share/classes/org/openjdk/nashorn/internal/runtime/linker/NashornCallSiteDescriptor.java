@@ -25,12 +25,12 @@
 
 package org.openjdk.nashorn.internal.runtime.linker;
 
-import static jdk.dynalink.StandardNamespace.ELEMENT;
-import static jdk.dynalink.StandardNamespace.METHOD;
-import static jdk.dynalink.StandardNamespace.PROPERTY;
-import static jdk.dynalink.StandardOperation.GET;
-import static jdk.dynalink.StandardOperation.REMOVE;
-import static jdk.dynalink.StandardOperation.SET;
+import static org.openjdk.nashorn.internal.dynalink.StandardNamespace.ELEMENT;
+import static org.openjdk.nashorn.internal.dynalink.StandardNamespace.METHOD;
+import static org.openjdk.nashorn.internal.dynalink.StandardNamespace.PROPERTY;
+import static org.openjdk.nashorn.internal.dynalink.StandardOperation.GET;
+import static org.openjdk.nashorn.internal.dynalink.StandardOperation.REMOVE;
+import static org.openjdk.nashorn.internal.dynalink.StandardOperation.SET;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
@@ -42,12 +42,12 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.NamedOperation;
-import jdk.dynalink.NamespaceOperation;
-import jdk.dynalink.Operation;
-import jdk.dynalink.StandardNamespace;
-import jdk.dynalink.StandardOperation;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.NamedOperation;
+import org.openjdk.nashorn.internal.dynalink.NamespaceOperation;
+import org.openjdk.nashorn.internal.dynalink.Operation;
+import org.openjdk.nashorn.internal.dynalink.StandardNamespace;
+import org.openjdk.nashorn.internal.dynalink.StandardOperation;
 import org.openjdk.nashorn.internal.ir.debug.NashornTextifier;
 import org.openjdk.nashorn.internal.runtime.ClassCache;
 import org.openjdk.nashorn.internal.runtime.ScriptRuntime;

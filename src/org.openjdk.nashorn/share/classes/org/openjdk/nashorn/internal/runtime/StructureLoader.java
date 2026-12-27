@@ -44,7 +44,6 @@ final class StructureLoader extends NashornLoader {
      */
     StructureLoader(final ClassLoader parent) {
         super(parent);
-        initStructures();
     }
 
     /**

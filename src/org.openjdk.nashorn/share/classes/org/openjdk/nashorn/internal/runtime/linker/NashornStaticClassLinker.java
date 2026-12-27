@@ -26,17 +26,17 @@
 package org.openjdk.nashorn.internal.runtime.linker;
 
 import java.lang.reflect.Modifier;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.NamedOperation;
-import jdk.dynalink.StandardOperation;
-import jdk.dynalink.beans.BeansLinker;
-import jdk.dynalink.beans.StaticClass;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.GuardingDynamicLinker;
-import jdk.dynalink.linker.LinkRequest;
-import jdk.dynalink.linker.LinkerServices;
-import jdk.dynalink.linker.TypeBasedGuardingDynamicLinker;
-import jdk.dynalink.linker.support.Guards;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.NamedOperation;
+import org.openjdk.nashorn.internal.dynalink.StandardOperation;
+import org.openjdk.nashorn.internal.dynalink.beans.BeansLinker;
+import org.openjdk.nashorn.internal.dynalink.beans.StaticClass;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
+import org.openjdk.nashorn.internal.dynalink.linker.TypeBasedGuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.support.Guards;
 import org.openjdk.nashorn.internal.runtime.ECMAErrors;
 
 /**

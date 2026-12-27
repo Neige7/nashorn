@@ -26,7 +26,7 @@
 package org.openjdk.nashorn.api.scripting;
 
 import java.lang.invoke.MethodHandle;
-import jdk.dynalink.beans.StaticClass;
+import org.openjdk.nashorn.internal.dynalink.beans.StaticClass;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;

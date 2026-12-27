@@ -35,22 +35,22 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.function.Supplier;
-import jdk.dynalink.CallSiteDescriptor;
-import jdk.dynalink.NamedOperation;
-import jdk.dynalink.Operation;
-import jdk.dynalink.SecureLookupSupplier;
-import jdk.dynalink.StandardNamespace;
-import jdk.dynalink.StandardOperation;
-import jdk.dynalink.beans.BeansLinker;
-import jdk.dynalink.linker.ConversionComparator.Comparison;
-import jdk.dynalink.linker.GuardedInvocation;
-import jdk.dynalink.linker.GuardingDynamicLinker;
-import jdk.dynalink.linker.LinkRequest;
-import jdk.dynalink.linker.LinkerServices;
-import jdk.dynalink.linker.MethodHandleTransformer;
-import jdk.dynalink.linker.support.DefaultInternalObjectFilter;
-import jdk.dynalink.linker.support.Lookup;
-import jdk.dynalink.linker.support.SimpleLinkRequest;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.NamedOperation;
+import org.openjdk.nashorn.internal.dynalink.Operation;
+import org.openjdk.nashorn.internal.dynalink.SecureLookupSupplier;
+import org.openjdk.nashorn.internal.dynalink.StandardNamespace;
+import org.openjdk.nashorn.internal.dynalink.StandardOperation;
+import org.openjdk.nashorn.internal.dynalink.beans.BeansLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.ConversionComparator.Comparison;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkRequest;
+import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
+import org.openjdk.nashorn.internal.dynalink.linker.MethodHandleTransformer;
+import org.openjdk.nashorn.internal.dynalink.linker.support.DefaultInternalObjectFilter;
+import org.openjdk.nashorn.internal.dynalink.linker.support.Lookup;
+import org.openjdk.nashorn.internal.dynalink.linker.support.SimpleLinkRequest;
 import org.openjdk.nashorn.api.scripting.ScriptUtils;
 import org.openjdk.nashorn.internal.objects.Global;
 import org.openjdk.nashorn.internal.runtime.ConsString;
@@ -341,9 +341,7 @@ public class NashornBeansLinker implements GuardingDynamicLinker {
 
         @Override
         public MethodHandle getTypeConverter(final Class<?> sourceType, final Class<?> targetType) {
-            final MethodHandle converter = linkerServices.getTypeConverter(sourceType, targetType);
-            Bootstrap.releaseIdentity(sourceType, targetType);
-            return converter;
+            return linkerServices.getTypeConverter(sourceType, targetType);
         }
 
         @Override

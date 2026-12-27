@@ -62,7 +62,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import javax.script.ScriptEngine;
-import jdk.dynalink.DynamicLinker;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -540,24 +540,9 @@ public final class Context {
         }
         this.errors    = errors;
 
-        // if user passed --module-path, we create a module class loader with
-        // passed appLoader as the parent.
-        final String modulePath = env._module_path;
-        ClassLoader appCl;
-        if (!env._compile_only && modulePath != null && !modulePath.isEmpty()) {
-            appCl = ModuleSupport.createModuleLoader(appLoader, modulePath, env._add_modules);
-        } else {
-            appCl = appLoader;
-        }
-
-        // if user passed -classpath option, make a URLClassLoader with that and
-        // the app loader or module app loader as the parent.
         final String classPath = env._classpath;
-        if (!env._compile_only && classPath != null && !classPath.isEmpty()) {
-            appCl = NashornLoader.createClassLoader(classPath, appCl);
-        }
-
-        this.appLoader = appCl;
+        this.appLoader = !env._compile_only && classPath != null && !classPath.isEmpty()
+                ? NashornLoader.createClassLoader(classPath, appLoader) : appLoader;
         this.dynamicLinker = Bootstrap.createDynamicLinker(this.appLoader, env._unstable_relink_threshold);
 
         final int cacheSize = env._class_cache_size;

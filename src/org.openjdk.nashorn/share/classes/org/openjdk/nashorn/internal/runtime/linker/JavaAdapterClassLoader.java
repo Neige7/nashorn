@@ -29,11 +29,10 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
-import jdk.dynalink.beans.StaticClass;
+import org.openjdk.nashorn.internal.dynalink.beans.StaticClass;
 import org.openjdk.nashorn.internal.codegen.DumpBytecode;
 import org.openjdk.nashorn.internal.runtime.Context;
 import org.openjdk.nashorn.internal.runtime.JSType;
-import org.openjdk.nashorn.internal.runtime.ModuleSupport;
 import org.openjdk.nashorn.internal.runtime.ScriptFunction;
 import org.openjdk.nashorn.internal.runtime.ScriptObject;
 
@@ -77,10 +76,6 @@ final class JavaAdapterClassLoader {
     private ClassLoader createClassLoader(final ClassLoader parentLoader) {
         return new ClassLoader(parentLoader) {
             private final ClassLoader myLoader = getClass().getClassLoader();
-
-            {
-                ModuleSupport.exportToAdapter(this);
-            }
 
             @Override
             public Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {

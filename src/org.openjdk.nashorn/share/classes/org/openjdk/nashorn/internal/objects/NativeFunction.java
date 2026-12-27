@@ -33,7 +33,7 @@ import static org.openjdk.nashorn.internal.runtime.Source.sourceFor;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.util.List;
-import jdk.dynalink.linker.support.Lookup;
+import org.openjdk.nashorn.internal.dynalink.linker.support.Lookup;
 import org.openjdk.nashorn.api.scripting.JSObject;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
 import org.openjdk.nashorn.internal.objects.annotations.Attribute;

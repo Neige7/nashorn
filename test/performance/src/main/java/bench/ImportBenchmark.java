@@ -1,5 +1,8 @@
 package bench;
 
+import java.io.File;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -20,10 +23,21 @@ import org.openjdk.jmh.infra.BenchmarkParams;
 public class ImportBenchmark {
     private CompiledScript script;
     private Invocable invocable;
+    private ClassLoader previous;
+    private URLClassLoader plugin;
 
     @Setup
     public void prepare(BenchmarkParams params) throws Exception {
-        ScriptEngine engine = Engines.create();
+        String jar = System.getProperty("import.plugin.jar");
+        if (jar != null) {
+            previous = Thread.currentThread().getContextClassLoader();
+            plugin = new URLClassLoader(new URL[] {new File(jar).toURI().toURL()}, previous);
+            Thread.currentThread().setContextClassLoader(plugin);
+        }
+        ScriptEngine engine = plugin == null ? Engines.create() : Engines.create(plugin);
+        if (plugin != null && engine.getClass().getClassLoader() != plugin) {
+            throw new IllegalStateException("The host loaded the plugin engine");
+        }
         if (!engine.getFactory().getEngineVersion().equals(System.getProperty("engine.version"))) {
             throw new IllegalStateException("Unexpected engine: " + engine.getFactory().getEngineVersion());
         }
@@ -78,6 +92,14 @@ public class ImportBenchmark {
         script = ((Compilable)engine).compile(scope + "{ " + expression + " }");
         if (!Boolean.TRUE.equals(script.eval()) || !Boolean.TRUE.equals(invocable.invokeFunction("read"))) {
             throw new AssertionError(name);
+        }
+    }
+
+    @TearDown
+    public void closePlugin() throws Exception {
+        if (plugin != null) {
+            Thread.currentThread().setContextClassLoader(previous);
+            plugin.close();
         }
     }
 

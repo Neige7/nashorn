@@ -9,9 +9,9 @@ and `for..of` loops; `Map`, `Set`, `WeakMap`, and `WeakSet` data types;
 symbols; and binary and octal literals. It is written in Java and runs
 on the Java Virtual Machine.
 
-Nashorn used to be part of the JDK until Java 14. This project provides
-a standalone version of Nashorn suitable for use with Java 11 and later.
-This fork also provides a separate [Java 8 classpath build](#java-8-classpath-build).
+This fork ships one [classpath JAR for Java 8 and later](#getting-started).
+It uses its own copy of Dynalink on every JVM, including JVMs with a built-in
+Nashorn or a `jdk.dynalink` module.
 
 Nashorn is free software, licensed under
 [GPL v2 with the Classpath exception](https://github.com/openjdk/nashorn/blob/master/LICENSE),
@@ -29,44 +29,27 @@ Nashorn-related documents last published by Oracle with Java 14:
   * [Nashorn User's Guide](https://docs.oracle.com/en/java/javase/14/nashorn/)
   * [Java Scripting Programmer's Guide](https://docs.oracle.com/en/java/javase/14/scripting/index.html)
 
-(When browsing these guides, mentally substitute `org.openjdk.nashorn` in place of `jdk.scripting.nashorn` module name and `jdk.nashorn` package name.)
+Use the `org.openjdk.nashorn` packages in this fork. The Oracle guides describe
+the former JDK distribution, including a modular launcher this build omits.
 
 
 Getting Started
 ===============
-Latest version of Nashorn is 15.7, available from [Maven Central](https://search.maven.org/artifact/org.openjdk.nashorn/nashorn-core/15.7/jar). You can check the [change log](CHANGELOG.md) to see what's new.
-
-Nashorn is a JPMS module, so make sure it and its transitive dependencies (Nashorn depends on several ASM JARs) are on your application's module path, or appropriately added to a module layer, or otherwise configured as modules.
-
-While standalone Nashorn is primarily meant to be used with Java 15 and later versions, it can also be used with Java versions 11 to 14 that have a built-in version of Nashorn too. See [this page](https://github.com/szegedi/nashorn/wiki/Using-Nashorn-with-different-Java-versions) for details on use when both versions are present.
-
-Building From Source
-====================
-Nashorn uses Ant as its build system.
-```
-cd make/nashorn
-ant jar
-```
-will download the dependencies and build the JAR file. Other notable targets are `test` for running its own internal test suite, or  `test262-parallel` for running the [official ECMA-262 test suite for ECMAScript 5.1](https://github.com/tc39/test262/tree/es5-tests). You will need to execute `ant get-test262` to download the tests into Nashorn's local test directory once.
-
-Java 8 classpath build
-----------------------
-
-Run these targets from the repository root. Set both `JAVA_HOME` and `PATH`
-to the selected JDK. Building with JDK 21 produces both artifacts.
+Build from the repository root with Ant and a JDK. Set both `JAVA_HOME` and
+`PATH` to the selected JDK. The version in `make/nashorn/project.properties`
+identifies this fork. The upstream Maven Central artifact has different
+runtime requirements and integration APIs.
 
 ```sh
-ant -f make/nashorn/build.xml jar jar-java8
+ant -f make/nashorn/build.xml jar
 ```
 
-| Runtime | Ant target | Engine JAR | Dynalink |
-|---|---|---|---|
-| Java 11+ | `jar` | `build/nashorn/dist/nashorn.jar` | JDK module |
-| Java 8 | `jar-java8` | `build/nashorn/java8/dist/nashorn-java8.jar` | Private copy in the engine |
-
-Use just one engine JAR with the ASM JARs from `build/nashorn/dependencies/9.11.1`.
-On JDKs with a built-in Nashorn, select this engine explicitly. For example,
-a plugin can pass its own application loader to the factory.
+Put `build/nashorn/dist/nashorn.jar` and the ASM JARs from
+`build/nashorn/dependencies/9.11.1` on the application classpath.
+Remove earlier engine copies when upgrading. The `jar-java8` and
+`test-java8` targets have been retired. On JDKs with a built-in Nashorn,
+name-based engine discovery can select the JDK version. Select the standalone
+factory explicitly and pass the loader that can see your application classes.
 
 ```java
 import javax.script.ScriptEngine;
@@ -76,21 +59,36 @@ import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
 ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine(getClass().getClassLoader());
 ```
 
-The Java 8 target builds the scripting engine on the classpath. It omits
-the JPMS module descriptors, module loading and the modular `jjs` launcher.
-It shares the script compiler and Java interop code with the main build.
-Custom Dynalink extensions for this target must use its private
-`org.openjdk.nashorn.internal.dynalink` types and service name.
+Compatibility and tests
+-----------------------
 
-Run `ant -f make/nashorn/build.xml test-java8` under JDK 8, or
-`ant -f make/nashorn/build.xml test` under a modular JDK. Use LF line
-endings for the script fixtures. See the [backport notes](src/java8/README.md),
+* The JAR targets Java 8, contains the private Dynalink classes and uses
+  classpath services. It has no versioned entries, JPMS descriptor or modular
+  `jjs` launcher. Nashorn's own `--module-path` and `--add-modules` options
+  have been removed. On Java 9+ the linker checks unqualified module exports.
+  Public methods on exported interfaces remain available for hidden implementations.
+* On Java 16+ a record component is readable as a property. Its accessor
+  remains callable and the component takes precedence over a bean getter.
+* Recompile custom Dynalink exporters against `org.openjdk.nashorn.internal.dynalink`
+  and update the service file to
+  `META-INF/services/org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinkerExporter`.
+  When shading, relocate this service and its providers together with the engine.
+  For `ScriptUtils.convert`, pass a Java `Class` or the result of this engine's
+  `Java.type`. Native Dynalink wrappers have a different type identity.
+* The private linker isolates plugin type conversions on every JDK. Release
+  plugin references, callbacks and bindings as usual. The host-side identity
+  cache workaround for the previous JDK 21+ build is no longer needed.
+
+Run `ant -f make/nashorn/build.xml test` for both compilation modes.
+Use `-Dcompile.suppress.jar=true` to test an existing JAR on other JDKs.
+The external ES5 suite still requires `get-test262` and `test262-parallel`.
+See the [compatibility notes](src/org.openjdk.nashorn/README.md),
 [relocation tests](test/relocation/README.md) and [benchmarks](test/performance/README.md).
 
 Keyword aliases and Java extension methods
 -----------------------------------------
 
-Both builds of this fork support per-engine keyword aliases and Java instance
+This fork supports per-engine keyword aliases and Java instance
 extensions. The following Java 8 compatible example uses the standalone factory.
 
 ```java

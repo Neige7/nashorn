@@ -30,16 +30,35 @@
 
 [15.10.5 默认软引用策略下的插件卸载、宿主接入和跨 JDK 对照](results/unloading.md)
 
-基准工具仍用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表，不依赖当前模块图。与历史结果对照时请用相同版本的基准重新测量两方。
+[15.11.0 统一引擎与两份 15.10.5 产物的跨 JDK 对照](results/unified.md)
 
-在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar-java8` 后，切换至 JDK 8，可用下面的命令比较默认模式与固定类路径模式。快照构建也可在快照目录执行 `jar-java8` 后给提交哈希追加 `-java8`。
+基准工具用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表。与历史结果对照时请用同一套基准重新测量双方。
+
+在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar` 后，可切换至任一测试 JDK。所有版本都使用 `working`。复测 15.10.5 等旧快照的独立兼容包时，在快照目录额外执行 `jar-java8`，再给该提交哈希追加 `-java8`。
 
 ```sh
-python test/performance/measure.py working-java8 working-java8+cache-import-misses '^bench[.]ImportBenchmark[.].+'
-python test/performance/summary.py build/perf/import-java8.csv working-java8 working-java8+cache-import-misses
+python test/performance/measure.py working working+cache-import-misses '^bench[.]ImportBenchmark[.].+'
+python test/performance/summary.py build/perf/import.csv working working+cache-import-misses
+
+# 仅复测独立插件加载 64 个包后的重复未命中。也可以将首个 working 换为历史快照。
+python test/performance/measure.py working working+cache-import-misses --plugin-import
+python test/performance/summary.py build/perf/plugin-import.csv working working+cache-import-misses
 ```
 
-从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的运行类路径只包含一份引擎和对应 ASM 9.11.1。
+`--plugin-import` 让宿主只提供 ASM 和基准工具。每个工作线程在试验开始时用独立的 URLClassLoader 加载指定引擎，检查实际定义引擎类的加载器，设置线程上下文加载器并导入一次。计时阶段复用 CompiledScript。试验结束后恢复上下文并关闭加载器。
+
+单独复测插件卸载时，在 JDK 21 下编译以下探针，再切换到目标 JDK 执行循环。示例使用 Windows Git Bash 的类路径分隔符。探针会校验实际的链接器类，使用旧主线包时将 `linker.class` 改为 `jdk.dynalink.DynamicLinker`。
+
+```bash
+javac --release 8 -proc:none -d build/perf/probes test/performance/dynalink/EngineFootprint.java
+cp='build/perf/probes;build/nashorn/dist/nashorn.jar;build/nashorn/dependencies/9.11.1/*'
+for mode in startup first shared bundled cycles; do
+    java -Xms512m -Xmx512m -XX:+UseG1GC -cp "$cp" \
+        -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker bench.EngineFootprint "$mode"
+done
+```
+
+从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的每次运行只加载一份引擎及对应的 ASM 9.11.1。
 
 ## 复跑
 
@@ -72,12 +91,12 @@ python test/performance/measure.py 386bda08 6c750c8a --footprint > build/perf/fo
 JMH 工具可用 `bash test/performance/prepare.sh` 单独更新。在 15.9.0 及以上的构建中，使用下面的筛选条件可以单独测量新增场景。
 
 ```bash
-ant -f make/nashorn/build.xml jar jar-java8
+ant -f make/nashorn/build.xml jar
 python test/performance/measure.py working working '^bench[.]ExtensionBenchmark[.].+'
 python test/performance/summary.py build/perf/extensions.csv working working
 ```
 
-同一产物在四轮中重复执行，用于观察运行间波动。切换到 Java 8 后把两处命令里的 `working` 均换为 `working-java8`。若任一对照产物缺少扩展 API，`measure.py` 会在各轮排除整组 `ExtensionBenchmark`，保留共同的历史基准。
+同一产物在四轮中重复执行，用于观察运行间波动。若任一对照产物缺少扩展 API，`measure.py` 会在各轮排除整组 `ExtensionBenchmark`，保留共同的历史基准。
 
 - `keywordCompilePlain` 编译原始语法，`keywordCompileConfigured` 在启用别名的引擎中编译同样的原始语法，`keywordCompileAliased` 编译对应的中文别名。每次追加不同常量来绕过已编译脚本缓存。两个 `keywordEval` 用例复用各自的编译结果。
 - `extensionDirect` 和 `extensionExisting` 均调用原 Java 方法，后者启用额外的扩展注册。`extensionClass`、`extensionInterface` 和 `extensionComputed` 执行相同的加一逻辑。另两项分别经字符串扩展和 JS 原型返回长度。每轮循环 256 次，耗时和分配量按单次调用折算。

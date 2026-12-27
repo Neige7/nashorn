@@ -32,7 +32,6 @@ package org.openjdk.nashorn.internal.runtime;
 final class ScriptLoader extends NashornLoader {
     private static final String NASHORN_PKG_PREFIX = "org.openjdk.nashorn.internal.";
 
-    private volatile boolean structureAccessAdded;
     private final Context context;
 
     /*package-private*/ Context getContext() {
@@ -45,20 +44,6 @@ final class ScriptLoader extends NashornLoader {
     ScriptLoader(final Context context) {
         super(context.getStructLoader());
         this.context = context;
-        initScripts(context.getStructLoader());
-    }
-
-    @Override
-    protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
-        final Class<?> cl = super.loadClass(name, resolve);
-        if (!structureAccessAdded && hasModule()) {
-            final StructureLoader structLoader = context.getStructLoader();
-            if (cl.getClassLoader() == structLoader) {
-                structureAccessAdded = true;
-                structLoader.exportStructuresTo(this);
-            }
-        }
-        return cl;
     }
 
     @Override

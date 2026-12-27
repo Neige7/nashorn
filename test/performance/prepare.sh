@@ -8,7 +8,7 @@ for rev in "$@"; do
     [[ "$rev" =~ ^[0-9a-f]{8,40}$ ]] && git rev-parse --verify "${rev}^{commit}" || exit 1
     dir="build/perf/$rev"
     mkdir "$dir"
-    git archive "$rev" make src test/nashorn/lib | tar -xf - -C "$dir"
+    git archive "$rev" make src test/nashorn/lib LICENSE ADDITIONAL_LICENSE_INFO | tar -xf - -C "$dir"
     ant -f "$dir/make/nashorn/build.xml" jar > "$dir/ant.log" 2>&1 || {
         tail -n 20 "$dir/ant.log"
         exit 1

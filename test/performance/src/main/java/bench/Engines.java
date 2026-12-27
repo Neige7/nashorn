@@ -8,7 +8,11 @@ final class Engines {
     private Engines() {}
 
     static ScriptEngine create() throws ReflectiveOperationException {
-        return Class.forName("org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory")
+        return create(Engines.class.getClassLoader());
+    }
+
+    static ScriptEngine create(ClassLoader loader) throws ReflectiveOperationException {
+        return Class.forName("org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory", true, loader)
                 .asSubclass(ScriptEngineFactory.class).getDeclaredConstructor().newInstance().getScriptEngine();
     }
 }
