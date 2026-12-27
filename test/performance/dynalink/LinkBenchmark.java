@@ -54,6 +54,8 @@ public class LinkBenchmark {
             if (simple.invokeExact(bean) != bean || chained.invokeExact(bean) != bean) throw new AssertionError();
         }
         if (readOne() != beans[0] || firstRead() != beans[0]) throw new AssertionError();
+        if (cachedCast() != beans[0] || (First)firstCast().invokeExact(beans[0]) != beans[0]) throw new AssertionError();
+        index = 0;
         if (!DynamicLinker.class.getName().equals(System.getProperty("linker.class"))) throw new AssertionError();
     }
 
@@ -79,5 +81,14 @@ public class LinkBenchmark {
 
     @Benchmark public Object firstRead() throws Throwable {
         return linker.link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker().invokeExact(beans[0]);
+    }
+
+    @Benchmark public MethodHandle firstCast() {
+        // Rotate signatures so the VM-wide identity handle cannot reuse its last adaptation.
+        return factory.createLinker().getLinkerServices().getTypeConverter(Object.class, beans[index++ & 3].getClass());
+    }
+
+    @Benchmark public First cachedCast() throws Throwable {
+        return (First)linker.getLinkerServices().getTypeConverter(Object.class, First.class).invokeExact(beans[0]);
     }
 }

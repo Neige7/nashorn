@@ -133,7 +133,7 @@ final class TypeConverterFactory {
                     return converter;
                 }
             }
-            return IDENTITY_CONVERSION.asType(MethodType.methodType(targetType, sourceType));
+            return adaptIdentity(MethodType.methodType(targetType, sourceType));
         });
 
         canConvert = BiClassValue.computing(
@@ -324,7 +324,7 @@ final class TypeConverterFactory {
 
     /*private*/ static MethodHandle createConverter(final Class<?> sourceType, final Class<?> targetType, GuardingTypeConverterFactory[] factories) {
         final MethodType type = MethodType.methodType(targetType, sourceType);
-        final MethodHandle identity = IDENTITY_CONVERSION.asType(type);
+        final MethodHandle identity = adaptIdentity(type);
         MethodHandle last = identity;
 
         final LookupSupplier lookupSupplier = new LookupSupplier();
@@ -356,6 +356,20 @@ final class TypeConverterFactory {
     }
 
     /*private*/ static final MethodHandle IDENTITY_CONVERSION = MethodHandles.identity(Object.class);
+
+    private static MethodHandle adaptIdentity(final MethodType type) {
+        // asType caches its last adaptation on the original handle. Keep plugin
+        // signatures off the VM-wide identity, even when the engine is shared.
+        if (isPermanentType(type.parameterType(0)) && isPermanentType(type.returnType())) {
+            return IDENTITY_CONVERSION.asType(type);
+        }
+        return MethodHandles.exactInvoker(IDENTITY_CONVERSION.type()).bindTo(IDENTITY_CONVERSION).asType(type);
+    }
+
+    private static boolean isPermanentType(final Class<?> type) {
+        final ClassLoader loader = type.getClassLoader();
+        return loader == null || loader == ClassLoader.getSystemClassLoader();
+    }
 
     @SuppressWarnings("serial")
     private static class NotCacheableConverter extends RuntimeException {

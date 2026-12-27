@@ -27,7 +27,9 @@ gradle -p test/relocation/gradle shadowJar -Pjava8
 
 切换到目标 JDK 后执行 `ant -k -f test/relocation/build.xml verify`。Ant 在 Java 8 上自动选择兼容包及其私有 Dynalink 服务，在其他版本上选择主线包。在 JDK 8 和 11 上隔离内置引擎，并检查按名称发现的工厂身份。请勿将测试进程的扩展目录或模块限制复制到应用启动参数中。
 
-回收测试保持一个引擎存活，分别释放用过接口回调、重载调用、插件类型数组转换的加载器，还会创建并卸载一份插件私有的 Nashorn。私有引擎使用独立加载器，调用 Java 集合、接口代理、字符串属性和数组转换。最后再次调用存活插件。
+回收测试保持一个引擎存活，分别释放用过接口回调、重载调用、插件类型数组转换的加载器，还会创建并卸载一份插件私有的 Nashorn。私有引擎通过集合、接口代理、JS 扩展方法和编译脚本验证字符串属性和数组转换。最后再次调用存活插件。
+
+15.10.5 起，卸载测试使用 JVM 默认软引用策略。Java 8 兼容包独立通过。主线包使用 JDK 自带的 Dynalink，在 JDK 21 及以上由测试宿主在释放插件后调用一次 [NashornPluginHost.afterPluginUnload()](../nashorn/src/org/openjdk/nashorn/api/scripting/test/NashornPluginHost.java)。这个示例必须放在常驻宿主中，未打入引擎。详见[有无宿主协助的对照](../performance/results/unloading.md)。
 
 ## 15.9.0 关键字别名与扩展方法
 
@@ -76,7 +78,7 @@ gradle -p test/relocation/gradle shadowJar -Pjava8
 - **卸载回收。** 一个模拟插件持续运行，另一个通过线程上下文加载器创建引擎、编译脚本并调用代理。恢复线程上下文加载器并释放局部引用后，通过 WeakReference 和 ReferenceQueue 检查退役加载器是否可回收，再调用存活插件的代理。
 - **脚本复用。** 同一编译结果轮换两组 Bindings 和两类宿主对象，执行 2000 次正常调用及 20 次预期异常，核对对象身份与独立计数。嵌套调用分别复用和切换引擎绑定，检查抛错后恢复外层 context 和输出流。单线程池连续执行失败和成功任务，检查线程上的 Global 无残留。
 
-卸载检查使用独立 HotSpot JVM 和 `-XX:SoftRefLRUPolicyMSPerMB=0`，最多请求 40 次 GC，每次等待引用队列 100 毫秒，子进程超时为 30 秒。JDK 21 默认策略下，重载调用后的加载器可能在短时间内仍被软引用保留。该测试只验证软引用允许过期后能否回收，不承诺默认配置下的回收时间，也不涵盖真实插件服务器对插件的外部引用。
+15.7.4 的卸载检查使用独立 HotSpot JVM 和 `-XX:SoftRefLRUPolicyMSPerMB=0`，只验证软引用允许过期后能否回收。15.10.5 移除了该参数，保留每个场景最多请求 40 次 GC、每次等待引用队列 100 毫秒、子进程超时 30 秒的限制。测试不承诺回收时限，也不涵盖真实插件服务器对插件的外部引用。
 
 ## 15.7.5 类型转换、集合与泛型桥接
 

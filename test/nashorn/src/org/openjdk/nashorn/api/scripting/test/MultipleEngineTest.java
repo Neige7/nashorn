@@ -49,6 +49,7 @@ import javax.script.ScriptEngine;
 import javax.script.ScriptEngineFactory;
 import javax.script.ScriptEngineManager;
 import javax.script.ScriptException;
+import jdk.dynalink.DynamicLinker;
 import org.openjdk.nashorn.api.javaaccess.test.Person;
 import org.openjdk.nashorn.api.javaaccess.test.SharedObject;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
@@ -167,7 +168,12 @@ public class MultipleEngineTest {
             final ScriptEngine engine = factory.getScriptEngine();
             assertEquals(engine.eval("var a = new java.util.ArrayList(); a.add('ok');" +
                     "var f = new java.util.function.Supplier(function() { return a.get(0) });" +
-                    "f.get().length === 2 && Java.to([1, 2], 'int[]')[1] === 2"), true);
+                    "f.get().length === 2"), true);
+            engine.eval("var A = Java.type('java.util.ArrayList');" +
+                    "var inc = new java.util.function.IntUnaryOperator(function(x) { return x + 1 });" +
+                    "Java.registerExtension(A, 'answer', function(i) { return inc.applyAsInt(this.get(i).length) })");
+            assertEquals(((Compilable)engine).compile(
+                    "a.answer(0) === 3 && Java.to([1, 2], 'int[]')[1] === 2").eval(), true);
             return new WeakReference<>(loader, queue);
         } finally {
             thread.setContextClassLoader(previous);
@@ -176,10 +182,10 @@ public class MultipleEngineTest {
 
     @Test
     public void pluginUnload() throws Exception {
-        // Allow soft references to expire without changing GC policy for other tests.
+        // Isolate the host and its caches, keeping the JVM's default soft-reference policy.
         final List<String> command = new ArrayList<>(Arrays.asList(
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
-                "-XX:SoftRefLRUPolicyMSPerMB=0", "-cp", System.getProperty("java.class.path")));
+                "-cp", System.getProperty("java.class.path")));
         final String modules = System.getProperty("jdk.module.path");
         if (modules != null) {
             command.addAll(Arrays.asList("--module-path", modules, "--add-modules", "org.openjdk.nashorn"));
@@ -279,6 +285,12 @@ public class MultipleEngineTest {
 
     private static void awaitUnload(final ReferenceQueue<ClassLoader> queue, final WeakReference<ClassLoader> retired,
             final String expression) throws Exception {
+        // Only the JDK's own Dynalink still adapts the shared identity handle.
+        // The private linker must pass without any host intervention.
+        if (DynamicLinker.class.getClassLoader() != NashornScriptEngineFactory.class.getClassLoader()
+                && Double.parseDouble(System.getProperty("java.specification.version")) >= 21) {
+            NashornPluginHost.afterPluginUnload();
+        }
         Reference<? extends ClassLoader> collected = null;
         for (int i = 0; i < 40 && collected == null; i++) {
             System.gc();

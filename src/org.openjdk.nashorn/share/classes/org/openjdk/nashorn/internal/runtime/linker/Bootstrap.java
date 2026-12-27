@@ -142,7 +142,7 @@ public final class Bootstrap {
     }
 
     static GuardedInvocation adaptConverter(final GuardedInvocation converter, final MethodType type) {
-        if (LEGACY_AS_TYPE && (isApplicationType(type.parameterType(0)) || isApplicationType(type.returnType()))) {
+        if (isApplicationType(type.parameterType(0)) || isApplicationType(type.returnType())) {
             // Adapt private copies, leaving the shared converter and guard untouched.
             final MethodHandle guard = converter.getGuard();
             return converter.replaceMethods(privateHandle(converter.getInvocation()),
