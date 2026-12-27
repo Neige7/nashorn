@@ -214,6 +214,8 @@ public final class DynamicLinker {
 
     private static final MethodHandle RELINK = Lookup.findOwnSpecial(MethodHandles.lookup(), RELINK_METHOD_NAME,
             MethodHandle.class, RelinkableCallSite.class, int.class, Object[].class);
+    private static final MethodHandle UNSTABLE_RELINK = Lookup.findOwnSpecial(MethodHandles.lookup(), RELINK_METHOD_NAME,
+            MethodHandle.class, RelinkableCallSite.class, UnstableRelink.class, Object[].class);
     private static final MethodHandle INITIAL_LINK = MethodHandles.insertArguments(RELINK, 2, 0);
     private static final MethodHandle FIRST_RELINK = MethodHandles.insertArguments(RELINK, 2, 1);
 
@@ -232,6 +234,20 @@ public final class DynamicLinker {
         final MethodHandle boundRelinker = relinkCount == 0 ? initialLink.bindTo(callSite)
                 : relinkCount == 1 ? firstRelink.bindTo(callSite)
                 : MethodHandles.insertArguments(getRelinker(), 0, callSite, relinkCount);
+        return adaptRelinker(callSite, boundRelinker);
+    }
+
+    // After reset the counter stops changing. Keep the reusable fallback
+    // reachable only from the call site so it can unload with its plugin.
+    private static final class UnstableRelink {
+        final MethodHandle fallback;
+
+        UnstableRelink(final DynamicLinker linker, final RelinkableCallSite callSite) {
+            fallback = adaptRelinker(callSite, MethodHandles.insertArguments(UNSTABLE_RELINK, 0, linker, callSite, this));
+        }
+    }
+
+    private static MethodHandle adaptRelinker(final RelinkableCallSite callSite, final MethodHandle boundRelinker) {
         // Make a MH that gathers all arguments to the invocation into an Object[]
         final MethodType type = callSite.getDescriptor().getMethodType();
         final MethodHandle collectingRelinker = boundRelinker.asCollector(Object[].class, type.parameterCount());
@@ -239,18 +255,32 @@ public final class DynamicLinker {
                 type.changeReturnType(MethodHandle.class)));
     }
 
+    // Separate entry points keep ordinary sites from binding an extra null
+    // argument. Both are named relink for getLinkedCallSiteLocation().
+    @SuppressWarnings("unused")
+    private MethodHandle relink(final RelinkableCallSite callSite, final int count, final Object... arguments) throws Exception {
+        return relinkCallSite(callSite, count, null, arguments);
+    }
+
+    @SuppressWarnings("unused")
+    private MethodHandle relink(final RelinkableCallSite callSite, final UnstableRelink unstable, final Object... arguments) throws Exception {
+        return relinkCallSite(callSite, unstableRelinkThreshold, unstable, arguments);
+    }
+
     /**
      * Relinks a call site conforming to the invocation arguments.
      *
      * @param callSite the call site itself
+     * @param relinkCount the number of relinks up to the unstable threshold
+     * @param unstable the reusable fallback after reset, or null while counting
      * @param arguments arguments to the invocation
      *
      * @return return the method handle for the invocation
      *
      * @throws Exception rethrows any exception thrown by the linkers
      */
-    @SuppressWarnings("unused")
-    private MethodHandle relink(final RelinkableCallSite callSite, final int relinkCount, final Object... arguments) throws Exception {
+    private MethodHandle relinkCallSite(final RelinkableCallSite callSite, final int relinkCount,
+            final UnstableRelink unstable, final Object[] arguments) throws Exception {
         final CallSiteDescriptor callSiteDescriptor = callSite.getDescriptor();
         final boolean unstableDetectionEnabled = unstableRelinkThreshold > 0;
         final boolean callSiteUnstable = unstableDetectionEnabled && relinkCount >= unstableRelinkThreshold;
@@ -268,15 +298,12 @@ public final class DynamicLinker {
         guardedInvocation = prelinkTransformer.filter(guardedInvocation, linkRequest, linkerServices);
         Objects.requireNonNull(guardedInvocation);
 
-        int newRelinkCount = relinkCount;
-        // Note that the short-circuited "&&" evaluation below ensures we'll increment the relinkCount until
-        // threshold + 1 but not beyond that. Threshold + 1 is treated as a special value to signal that resetAndRelink
-        // has already executed once for the unstable call site; we only want the call site to throw away its current
-        // linkage once, when it transitions to unstable.
-        if(unstableDetectionEnabled && newRelinkCount <= unstableRelinkThreshold && newRelinkCount++ == unstableRelinkThreshold) {
-            callSite.resetAndRelink(guardedInvocation, createRelinkAndInvokeMethod(callSite, newRelinkCount));
+        if (unstable != null) {
+            callSite.relink(guardedInvocation, unstable.fallback);
+        } else if (callSiteUnstable) {
+            callSite.resetAndRelink(guardedInvocation, new UnstableRelink(this, callSite).fallback);
         } else {
-            callSite.relink(guardedInvocation, createRelinkAndInvokeMethod(callSite, newRelinkCount));
+            callSite.relink(guardedInvocation, createRelinkAndInvokeMethod(callSite, unstableDetectionEnabled ? relinkCount + 1 : 0));
         }
         if(syncOnRelink) {
             MutableCallSite.syncAll(new MutableCallSite[] { (MutableCallSite)callSite });

@@ -34,6 +34,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -54,8 +56,13 @@ import org.openjdk.nashorn.api.javaaccess.test.Person;
 import org.openjdk.nashorn.api.javaaccess.test.SharedObject;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngine;
 import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
+import org.openjdk.nashorn.internal.dynalink.StandardOperation;
+import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
 import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
+import org.openjdk.nashorn.internal.dynalink.support.SimpleRelinkableCallSite;
 import org.testng.annotations.Test;
 
 /**
@@ -212,6 +219,12 @@ public class MultipleEngineTest {
         final MethodHandle liveCast = services.getTypeConverter(Object.class, liveType);
         awaitUnload(queue, cachePluginCast(queue, services, liveType), "cached plugin converter");
         assertSame(services.getTypeConverter(Object.class, liveType), liveCast);
+        final MethodHandle guard = MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class);
+        factory.setPrioritizedLinker((request, linkerServices) -> new GuardedInvocation(MethodHandles.identity(Object.class), guard));
+        factory.setUnstableRelinkThreshold(1);
+        final DynamicLinker linker = factory.createLinker();
+        awaitUnload(queue, relinkPlugin(queue, factory, linker), "unstable call site and replaced linker");
+        assertNotSame(linker.getLinkerServices(), factory.createLinker().getLinkerServices());
         awaitUnload(queue, runBundledEngine(queue), "bundled engine");
         final NashornScriptEngine engine = (NashornScriptEngine)live;
         final CompiledScript compiled = engine.compile("var held = plugin.extra; plugin.extra() + plugin[key]() + 'x'.tag()");
@@ -238,6 +251,27 @@ public class MultipleEngineTest {
         engine.eval("Java.registerExtension(S,'tagged',function(value){return 'live'})");
         assertEquals(captured.eval(), "live/false");
         assertEquals(live.eval("callback.loaded()"), true);
+    }
+
+    private static WeakReference<ClassLoader> relinkPlugin(final ReferenceQueue<ClassLoader> queue,
+            final DynamicLinkerFactory factory, final DynamicLinker linker) throws Exception {
+        final PluginLoader retiring = new PluginLoader();
+        final Class<?> type = retiring.loadClass(Person.class.getName());
+        // Only the discarded site and the replaced registration may retain this class.
+        final CallSiteDescriptor descriptor = new CallSiteDescriptor(MethodHandles.publicLookup(),
+                StandardOperation.GET.named(type), MethodType.methodType(Object.class, Object.class));
+        final MethodHandle invoke = linker.link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker();
+        try {
+            for (int i = 0; i < 4; i++) {
+                assertSame(invoke.invokeExact((Object)type), type);
+            }
+        } catch (final Throwable t) {
+            throw new AssertionError(t);
+        }
+        factory.setPrioritizedLinker((request, services) -> new GuardedInvocation(MethodHandles.constant(Class.class, type)));
+        factory.createLinker();
+        factory.setPrioritizedLinkers();
+        return new WeakReference<>(retiring, queue);
     }
 
     private static WeakReference<ClassLoader> cachePluginCast(final ReferenceQueue<ClassLoader> queue,

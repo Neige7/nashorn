@@ -2,9 +2,15 @@ package bench;
 
 import java.io.Serializable;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.concurrent.TimeUnit;
+import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
 import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
+import org.openjdk.nashorn.internal.dynalink.StandardNamespace;
+import org.openjdk.nashorn.internal.dynalink.StandardOperation;
+import org.openjdk.nashorn.internal.dynalink.support.SimpleRelinkableCallSite;
 import org.openjdk.jmh.annotations.*;
 
 /** A language converter declines, leaving the linker to adapt an identity handle. */
@@ -16,6 +22,10 @@ public class DecliningBenchmark {
     private final DynamicLinkerFactory factory = new DynamicLinkerFactory();
     private final Object[] app = ConversionAllocation.applicationValues();
     private final Object[] plugins = ConversionAllocation.pluginValues();
+    private final Object bean = new LinkBenchmark.First();
+    private final CallSiteDescriptor descriptor = new CallSiteDescriptor(MethodHandles.lookup(),
+            StandardOperation.GET.withNamespace(StandardNamespace.PROPERTY).named("value"),
+            MethodType.methodType(Object.class, Object.class));
     private DynamicLinker linker;
     private int index;
 
@@ -25,6 +35,8 @@ public class DecliningBenchmark {
         factory.setClassLoader(null);
         factory.setPrioritizedLinker(new ConversionAllocation.DecliningLinker());
         linker = createWithFactory();
+        if (createWithFreshFactory() == linker || createWithFactoryAndRead() != bean
+                || createAndCanConvert() || cachedCanConvert()) throw new AssertionError();
         for (Object value : app) {
             if (firstSerializableCast().invoke(value) != value) throw new AssertionError();
         }
@@ -38,6 +50,25 @@ public class DecliningBenchmark {
 
     @Benchmark public DynamicLinker createWithFactory() {
         return factory.createLinker();
+    }
+
+    @Benchmark public DynamicLinker createWithFreshFactory() {
+        DynamicLinkerFactory fresh = new DynamicLinkerFactory();
+        fresh.setClassLoader(null);
+        fresh.setPrioritizedLinker(new ConversionAllocation.DecliningLinker());
+        return fresh.createLinker();
+    }
+
+    @Benchmark public Object createWithFactoryAndRead() throws Throwable {
+        return createWithFactory().link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker().invokeExact(bean);
+    }
+
+    @Benchmark public boolean createAndCanConvert() {
+        return createWithFactory().getLinkerServices().canConvert(Serializable.class, app[0].getClass());
+    }
+
+    @Benchmark public boolean cachedCanConvert() {
+        return linker.getLinkerServices().canConvert(Serializable.class, app[0].getClass());
     }
 
     @Benchmark public MethodHandle firstSerializableCast() {

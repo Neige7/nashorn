@@ -15,6 +15,10 @@ ant -k -f test/relocation/build.xml verify
 
 每组的 HTML 和 XML 报告位于 `build/relocation/<组名>/reports/`。下表的数字为 TestNG 方法执行数，不代表断言数量或分支覆盖率。
 
+## 15.11.4 自定义工厂和不稳定调用点
+
+每组 449 项。新增测试检查更换优先和后备链接器后各实例的转换顺序、比较器选择、服务重新发现以及加载错误列表的隔离。已有测试增加并发首次查询 `canConvert`、调用点重置后独立复用回退句柄，以及宿主仍持有工厂和链接器时回收插件的检查。详见[创建和重链接对照](../performance/results/factory.md)。
+
 ## 15.11.3 链接器组合和类型对缓存
 
 每组 447 项。新增测试检查链接器组合顺序、重设工厂后的旧链接器，以及自定义工厂拒绝转换后，双向缓存从一项增长到三项时的句柄复用、调用结果和工厂请求次数。插件卸载测试会在正反两个方向都放入第二个类型，验证缓存扩容后旧插件仍能回收。详见[链接器和插件对照](../performance/results/coldpair.md)。
@@ -150,7 +154,7 @@ done
 
 后两项使用 JDK 17 起提供的密封类型，在更早的 JDK 上跳过。[三版本测试与性能结果](../performance/results/dispatch.md)
 
-## 15.11.3 复用的 31 个测试类
+## 15.11.4 复用的 31 个测试类
 
 源码位于 [Java 成员访问](../nashorn/src/org/openjdk/nashorn/api/javaaccess/test/)、[脚本 API](../nashorn/src/org/openjdk/nashorn/api/scripting/test/)、[运行时](../nashorn/src/org/openjdk/nashorn/internal/runtime/test/) 和 [适配器](../nashorn/src/org/openjdk/nashorn/internal/runtime/linker/test/)。
 

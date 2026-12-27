@@ -110,10 +110,10 @@ final class TypeConverterFactory {
      * only be ones that can be subjected to method invocation conversions. Can be null, in which case no
      * custom strategy is employed.
      */
-    TypeConverterFactory(final List<GuardingTypeConverterFactory> factories,
+    TypeConverterFactory(final GuardingTypeConverterFactory[] factories,
             final MethodTypeConversionStrategy autoConversionStrategy) {
         this.autoConversionStrategy = autoConversionStrategy;
-        if (factories.isEmpty()) {
+        if (factories.length == 0) {
             // With no language conversions only the adapted identity needs a cache.
             comparators = NO_COMPARATORS;
             converterMap = null;
@@ -123,9 +123,8 @@ final class TypeConverterFactory {
             return;
         }
 
-        final GuardingTypeConverterFactory[] afactories = factories.toArray(new GuardingTypeConverterFactory[factories.size()]);
         int count = 0;
-        for (final GuardingTypeConverterFactory factory : afactories) {
+        for (final GuardingTypeConverterFactory factory : factories) {
             if (factory instanceof ConversionComparator) {
                 count++;
             }
@@ -135,7 +134,7 @@ final class TypeConverterFactory {
         } else {
             comparators = new ConversionComparator[count];
             int i = 0;
-            for (final GuardingTypeConverterFactory factory : afactories) {
+            for (final GuardingTypeConverterFactory factory : factories) {
                 if (factory instanceof ConversionComparator) {
                     comparators[i++] = (ConversionComparator)factory;
                 }
@@ -143,7 +142,7 @@ final class TypeConverterFactory {
         }
 
         final BiClassValue<MethodHandle> converterMap = BiClassValue.computing(
-            (sourceType, targetType) -> createConverter(sourceType, targetType, afactories));
+            (sourceType, targetType) -> createConverter(sourceType, targetType, factories));
 
         converterIdentityMap = BiClassValue.computing((sourceType, targetType) -> {
             if(!canAutoConvert(sourceType, targetType)) {
@@ -169,7 +168,7 @@ final class TypeConverterFactory {
      * provided by {@link GuardingTypeConverterFactory} implementations. For the remaining JLS method invocation
      * conversions, it will invoke {@link MethodTypeConversionStrategy#asType(MethodHandle, MethodType)} first
      * if an automatic conversion strategy was specified in the
-     * {@link #TypeConverterFactory(Iterable, MethodTypeConversionStrategy) constructor}, and finally apply
+     * {@link #TypeConverterFactory(GuardingTypeConverterFactory[], MethodTypeConversionStrategy) constructor}, and finally apply
      * {@link MethodHandle#asType(MethodType)} for any remaining conversions.
      *
      * @param handle target method handle

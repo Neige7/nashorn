@@ -71,7 +71,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 import java.util.ServiceConfigurationError;
@@ -123,13 +122,14 @@ public final class DynamicLinkerFactory {
 
     private List<? extends GuardingDynamicLinker> prioritizedLinkers;
     private List<? extends GuardingDynamicLinker> fallbackLinkers;
+    private Linkers configuredLinkers;
     private boolean syncOnRelink = false;
     private int unstableRelinkThreshold = DEFAULT_UNSTABLE_RELINK_THRESHOLD;
     private GuardedInvocationTransformer prelinkTransformer;
     private MethodTypeConversionStrategy autoConversionStrategy;
     private MethodHandleTransformer internalObjectsFilter;
 
-    private List<ServiceConfigurationError> autoLoadingErrors = Collections.emptyList();
+    private List<ServiceConfigurationError> autoLoadingErrors;
 
     /**
      * Creates a new dynamic linker factory with default configuration. Upon
@@ -177,6 +177,7 @@ public final class DynamicLinkerFactory {
      */
     public void setPrioritizedLinkers(final List<? extends GuardingDynamicLinker> prioritizedLinkers) {
         this.prioritizedLinkers = copyListRequireNonNullElements(prioritizedLinkers);
+        configuredLinkers = null;
     }
 
     /**
@@ -200,6 +201,7 @@ public final class DynamicLinkerFactory {
      */
     public void setPrioritizedLinker(final GuardingDynamicLinker prioritizedLinker) {
         this.prioritizedLinkers = Collections.singletonList(Objects.requireNonNull(prioritizedLinker));
+        configuredLinkers = null;
     }
 
     /**
@@ -219,6 +221,7 @@ public final class DynamicLinkerFactory {
      */
     public void setFallbackLinkers(final List<? extends GuardingDynamicLinker> fallbackLinkers) {
         this.fallbackLinkers = copyListRequireNonNullElements(fallbackLinkers);
+        configuredLinkers = null;
     }
 
     /**
@@ -355,10 +358,45 @@ public final class DynamicLinkerFactory {
             fallbackLinkers = Collections.singletonList(new BeansLinker());
         }
 
-        final List<? extends GuardingDynamicLinker> linkers = getLinkers(discoverAutoLoadLinkers());
-        // Only adjacent type-based linkers can be combined. Collect converters
-        // from the original list, in registration order, before combining them.
-        List<GuardingTypeConverterFactory> typeConverters = Collections.emptyList();
+        final Linkers linkers = composeLinkers(discoverAutoLoadLinkers());
+        if(prelinkTransformer == null) {
+            prelinkTransformer = (inv, request, linkerServices) -> inv.asType(linkerServices, request.getCallSiteDescriptor().getMethodType());
+        }
+
+        return new DynamicLinker(new LinkerServicesImpl(new TypeConverterFactory(linkers.converters,
+                autoConversionStrategy), linkers.composite, internalObjectsFilter), prelinkTransformer,
+                syncOnRelink, unstableRelinkThreshold);
+    }
+
+    private static final class Linkers {
+        private static final GuardingTypeConverterFactory[] NO_CONVERTERS = new GuardingTypeConverterFactory[0];
+        final GuardingDynamicLinker composite;
+        final GuardingTypeConverterFactory[] converters;
+
+        Linkers(final GuardingDynamicLinker composite, final List<? extends GuardingDynamicLinker> linkers, final int count) {
+            this.composite = composite;
+            if (count == 0) {
+                converters = NO_CONVERTERS;
+                return;
+            }
+            converters = new GuardingTypeConverterFactory[count];
+            int i = 0;
+            for (final GuardingDynamicLinker linker : linkers) {
+                if (linker instanceof GuardingTypeConverterFactory) {
+                    converters[i++] = (GuardingTypeConverterFactory)linker;
+                }
+            }
+        }
+    }
+
+    private Linkers composeLinkers(final List<GuardingDynamicLinker> discovered) {
+        if (discovered.isEmpty() && configuredLinkers != null) {
+            return configuredLinkers;
+        }
+        final List<? extends GuardingDynamicLinker> linkers = getLinkers(discovered);
+        // Count converters in the original order. Combining adjacent type-based
+        // linkers can hide their individual converter interfaces.
+        int converterCount = 0;
         boolean previousTypeBased = false;
         boolean combine = false;
         for (final GuardingDynamicLinker linker : linkers) {
@@ -366,10 +404,7 @@ public final class DynamicLinkerFactory {
             combine |= previousTypeBased && typeBased;
             previousTypeBased = typeBased;
             if (linker instanceof GuardingTypeConverterFactory) {
-                if (typeConverters.isEmpty()) {
-                    typeConverters = new ArrayList<>(linkers.size());
-                }
-                typeConverters.add((GuardingTypeConverterFactory)linker);
+                converterCount++;
             }
         }
         final GuardingDynamicLinker composite;
@@ -389,13 +424,13 @@ public final class DynamicLinkerFactory {
             }
         }
 
-        if(prelinkTransformer == null) {
-            prelinkTransformer = (inv, request, linkerServices) -> inv.asType(linkerServices, request.getCallSiteDescriptor().getMethodType());
+        final Linkers result = new Linkers(composite, linkers, converterCount);
+        // Only the fixed registration order can be shared. Exporters must be
+        // rediscovered and type-based groups have their own per-linker caches.
+        if (discovered.isEmpty() && !combine) {
+            configuredLinkers = result;
         }
-
-        return new DynamicLinker(new LinkerServicesImpl(new TypeConverterFactory(typeConverters,
-                autoConversionStrategy), composite, internalObjectsFilter), prelinkTransformer,
-                syncOnRelink, unstableRelinkThreshold);
+        return result;
     }
 
     private List<? extends GuardingDynamicLinker> getLinkers(final List<GuardingDynamicLinker> discovered) {
@@ -442,11 +477,18 @@ public final class DynamicLinkerFactory {
      * {@link ServiceConfigurationError}s. Can be empty.
      */
     public List<ServiceConfigurationError> getAutoLoadingErrors() {
-        return Collections.unmodifiableList(autoLoadingErrors);
+        return Collections.unmodifiableList(loadingErrors());
+    }
+
+    private List<ServiceConfigurationError> loadingErrors() {
+        if (autoLoadingErrors == null) {
+            autoLoadingErrors = new ArrayList<>(1);
+        }
+        return autoLoadingErrors;
     }
 
     private List<GuardingDynamicLinker> discoverAutoLoadLinkers() {
-        autoLoadingErrors = new LinkedList<>();
+        autoLoadingErrors = null;
         final ClassLoader effectiveClassLoader = classLoaderExplicitlySet ? classLoader : getThreadContextClassLoader();
         List<GuardingDynamicLinker> discovered = Collections.emptyList();
         try {
@@ -479,13 +521,13 @@ public final class DynamicLinkerFactory {
                     }
                 } catch (final ServiceConfigurationError e) {
                     // Catch SCE with an individual exporter, carry on with it.hasNext().
-                    autoLoadingErrors.add(e);
+                    loadingErrors().add(e);
                 }
             }
         } catch (final ServiceConfigurationError e) {
             // Catch a top-level SCE; one either in ServiceLoader.load(),
             // ServiceLoader.iterator(), or Iterator.hasNext().
-            autoLoadingErrors.add(e);
+            loadingErrors().add(e);
         }
         return discovered;
     }
