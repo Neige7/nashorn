@@ -36,6 +36,7 @@ public class LinkBenchmark {
     private final CallSiteDescriptor descriptor = new CallSiteDescriptor(MethodHandles.lookup(),
             StandardOperation.GET.withNamespace(StandardNamespace.PROPERTY).named("value"),
             MethodType.methodType(Object.class, Object.class));
+    private DynamicLinkerFactory factory;
     private DynamicLinker linker;
     private MethodHandle simple;
     private MethodHandle chained;
@@ -43,7 +44,7 @@ public class LinkBenchmark {
 
     @Setup
     public void setup() throws Throwable {
-        DynamicLinkerFactory factory = new DynamicLinkerFactory();
+        factory = new DynamicLinkerFactory();
         // Only the built-in JavaBeans linker participates, with no scripting engine exporters.
         factory.setClassLoader(null);
         linker = factory.createLinker();
@@ -66,6 +67,14 @@ public class LinkBenchmark {
 
     @Benchmark public Object relink() throws Throwable {
         return simple.invokeExact(beans[index++ & 1]);
+    }
+
+    @Benchmark public DynamicLinker createLinker() {
+        return factory.createLinker();
+    }
+
+    @Benchmark public MethodHandle linkOnly() {
+        return linker.link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker();
     }
 
     @Benchmark public Object firstRead() throws Throwable {

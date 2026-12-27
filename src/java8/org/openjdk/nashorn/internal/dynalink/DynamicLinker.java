@@ -153,6 +153,9 @@ public final class DynamicLinker {
     private final GuardedInvocationTransformer prelinkTransformer;
     private final boolean syncOnRelink;
     private final int unstableRelinkThreshold;
+    private final MethodHandle relinker;
+    private final MethodHandle initialLink;
+    private final MethodHandle firstRelink;
 
     /**
      * Creates a new dynamic linker.
@@ -171,6 +174,11 @@ public final class DynamicLinker {
         this.prelinkTransformer = prelinkTransformer;
         this.syncOnRelink = syncOnRelink;
         this.unstableRelinkThreshold = unstableRelinkThreshold;
+        // Share the two common counts across sites. Never retain a site or its
+        // method type here, as either can reference a plugin class loader.
+        relinker = RELINK.bindTo(this);
+        initialLink = MethodHandles.insertArguments(relinker, 1, 0);
+        firstRelink = MethodHandles.insertArguments(relinker, 1, 1);
     }
 
     /**
@@ -209,8 +217,9 @@ public final class DynamicLinker {
             MethodHandle.class, RelinkableCallSite.class, int.class, Object[].class);
 
     private MethodHandle createRelinkAndInvokeMethod(final RelinkableCallSite callSite, final int relinkCount) {
-        // Make a bound MH of invoke() for this linker and call site
-        final MethodHandle boundRelinker = MethodHandles.insertArguments(RELINK, 0, this, callSite, relinkCount);
+        final MethodHandle boundRelinker = relinkCount == 0 ? initialLink.bindTo(callSite)
+                : relinkCount == 1 ? firstRelink.bindTo(callSite)
+                : MethodHandles.insertArguments(relinker, 0, callSite, relinkCount);
         // Make a MH that gathers all arguments to the invocation into an Object[]
         final MethodType type = callSite.getDescriptor().getMethodType();
         final MethodHandle collectingRelinker = boundRelinker.asCollector(Object[].class, type.parameterCount());

@@ -26,6 +26,8 @@
 
 [同一高版本 JDK 上的主线版与 Java 8 兼容版、Dynalink 和插件回收对照](results/dynalink.md)
 
+[15.10.4 JavaImporter 未命中分配、首次动态链接和 JDK 25 重复执行复测](results/linking.md)
+
 基准工具仍用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表，不依赖当前模块图。与历史结果对照时请用相同版本的基准重新测量两方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar-java8` 后，切换至 JDK 8，可用下面的命令比较默认模式与固定类路径模式。快照构建也可在快照目录执行 `jar-java8` 后给提交哈希追加 `-java8`。

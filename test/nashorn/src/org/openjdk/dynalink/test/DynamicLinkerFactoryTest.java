@@ -28,14 +28,18 @@ import static jdk.dynalink.StandardNamespace.PROPERTY;
 import static jdk.dynalink.StandardOperation.GET;
 
 import java.lang.invoke.CallSite;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.ArrayList;
+import java.util.List;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineManager;
 import jdk.dynalink.CallSiteDescriptor;
 import jdk.dynalink.DynamicLinker;
 import jdk.dynalink.DynamicLinkerFactory;
 import jdk.dynalink.Operation;
+import jdk.dynalink.linker.GuardedInvocation;
 import jdk.dynalink.support.SimpleRelinkableCallSite;
 import org.openjdk.nashorn.api.scripting.AbstractJSObject;
 import org.testng.Assert;
@@ -52,6 +56,35 @@ public class DynamicLinkerFactoryTest {
             factory.setClassLoader(null);
         }
         return factory;
+    }
+
+    @Test
+    public void independentRelinkCounts() throws Throwable {
+        final CallSiteDescriptor descriptor = new CallSiteDescriptor(MethodHandles.publicLookup(),
+                GET_PROPERTY.named("value"), MethodType.methodType(Object.class, Object.class));
+        // Force every invocation back through the installed fallback.
+        final MethodHandle guard = MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class);
+        for (final int threshold : new int[] {0, 1, 3}) {
+            final DynamicLinkerFactory factory = newDynamicLinkerFactory(true);
+            factory.setUnstableRelinkThreshold(threshold);
+            final List<Boolean> unstable = new ArrayList<>();
+            factory.setPrioritizedLinker((request, services) -> {
+                unstable.add(request.isCallSiteUnstable());
+                return new GuardedInvocation(MethodHandles.identity(Object.class), guard);
+            });
+            final DynamicLinker linker = factory.createLinker();
+            final MethodHandle first = linker.link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker();
+            final MethodHandle second = linker.link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker();
+            final Object receiver = new Object();
+            for (int i = 0; i < 6; i++) {
+                Assert.assertSame(first.invokeExact(receiver), receiver);
+                Assert.assertEquals(unstable.get(i).booleanValue(), threshold > 0 && i >= threshold);
+            }
+            Assert.assertSame(second.invokeExact(receiver), receiver);
+            Assert.assertFalse(unstable.get(6));
+            Assert.assertSame(first.invokeExact(receiver), receiver);
+            Assert.assertEquals(unstable.get(7).booleanValue(), threshold > 0);
+        }
     }
 
     @Test

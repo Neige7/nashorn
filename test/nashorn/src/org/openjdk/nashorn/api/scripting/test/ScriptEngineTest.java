@@ -168,6 +168,34 @@ public class ScriptEngineTest {
     }
 
     @Test
+    public void compiledImporterAcrossGlobals() throws Exception {
+        final ImportLoader loader = new ImportLoader();
+        final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine(loader);
+        final ScriptContext first = engine.getContext();
+        final ScriptContext second = new SimpleScriptContext();
+        second.setBindings(engine.createBindings(), ScriptContext.ENGINE_SCOPE);
+        for (final ScriptContext context : new ScriptContext[] {first, second}) {
+            engine.eval("var imports = new JavaImporter(java.util, java.io)", context);
+        }
+        final CompiledScript read = ((Compilable)engine).compile("with (imports) { optionalValue }");
+        for (final ScriptContext context : new ScriptContext[] {first, second}) {
+            final int before = loader.lookups;
+            try {
+                read.eval(context);
+                fail("Expected an unresolved name");
+            } catch (final ScriptException expected) {
+                assertTrue(expected.getMessage().contains("ReferenceError"));
+            }
+            assertTrue(loader.lookups > before);
+            context.setAttribute("optionalValue", context == first ? "first" : "second", ScriptContext.ENGINE_SCOPE);
+            assertSame(engine.getContext(), first);
+        }
+        assertEquals(read.eval(second), "second");
+        assertEquals(read.eval(), "first");
+        assertEquals(read.eval(second), "second");
+    }
+
+    @Test
     public void importPackageFallbackAndOrder() throws Exception {
         final ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine("--cache-import-misses");
         engine.eval("var fallback = 0; function __noSuchProperty__(key) { return ++fallback }" +
