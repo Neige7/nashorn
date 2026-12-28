@@ -19,6 +19,7 @@ public final class AlternatingProbe {
         ClassLoader parent = thread.getContextClassLoader();
         ThreadMXBean bean = (ThreadMXBean)ManagementFactory.getThreadMXBean();
         bean.setThreadAllocatedMemoryEnabled(true);
+        bean.setThreadCpuTimeEnabled(true);
         long id = thread.getId();
         URLClassLoader[] loaders = new URLClassLoader[count];
         Callable<?>[] calls = new Callable<?>[count];
@@ -41,12 +42,13 @@ public final class AlternatingProbe {
                 }
             }
             int expected = 32 * ExtensionBenchmark.BATCH + ExtensionBenchmark.BATCH / 2;
-            System.out.println("round,position,engine,operations,total_ns,total_B");
+            System.out.println("round,position,engine,operations,total_ns,total_B,cpu_ns");
             for (int round = -40; round < 30; round++) {
                 for (int pos = 0; pos < count; pos++) {
                     int i = Math.floorMod(pos + round, count);
                     thread.setContextClassLoader(loaders[i]);
                     Callable<?> call = calls[i];
+                    long cpu = bean.getCurrentThreadCpuTime();
                     long bytes = bean.getThreadAllocatedBytes(id);
                     long start = System.nanoTime();
                     long elapsed;
@@ -60,8 +62,9 @@ public final class AlternatingProbe {
                         elapsed = System.nanoTime() - start;
                     } while (elapsed < 100_000_000L);
                     bytes = bean.getThreadAllocatedBytes(id) - bytes;
+                    cpu = bean.getCurrentThreadCpuTime() - cpu;
                     if (round >= 0) {
-                        System.out.println(round + "," + pos + "," + i + "," + operations + "," + elapsed + "," + bytes);
+                        System.out.println(round + "," + pos + "," + i + "," + operations + "," + elapsed + "," + bytes + "," + cpu);
                     }
                 }
             }

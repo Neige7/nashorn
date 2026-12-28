@@ -1,0 +1,191 @@
+jdk,version,fork,B_per_op,class,object_B,stack_until_getTypeConverter
+21.0.7,15.11.8,1,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,24.0,[Ljava.lang.Class;,24,methodType lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,24.0,[Ljava.lang.Object;,24,computeValueConversions makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,32.0,java.lang.ClassValue$Entry,32,<init> <init> <init> initLocal get forType get
+21.0.7,15.11.8,1,32.0,java.lang.ClassValue$Entry,32,makeEntry getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.8,1,16.0,java.lang.ClassValue$Identity,16,<init> <init> initLocal get forType get
+21.0.7,15.11.8,1,24.0,java.lang.ClassValue$Version,24,<init> <init> initLocal get forType get
+21.0.7,15.11.8,1,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,48.0,java.lang.invoke.BoundMethodHandle$Species_LLL,48,make invokeStatic copyWithExtendL makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,40.0,java.lang.invoke.MethodType,40,makeImpl methodType lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,40.0,java.lang.ref.SoftReference,40,setAsTypeCache asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,48.0,java.util.HashMap,48,newHashMap makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,32.0,java.util.HashMap$EntryIterator,32,iterator makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,16.0,java.util.HashMap$EntrySet,16,entrySet makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,1,40.0,java.util.WeakHashMap$Entry,40,put startEntry getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.8,1,32.0,org.openjdk.nashorn.internal.dynalink.BiClassValue$BiClassValues,32,computeValue computeValue computeValue getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.8,1,32.0,org.openjdk.nashorn.internal.runtime.ClassCache$1,32,initLocal get forType get
+21.0.7,15.11.9,1,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,24.0,[Ljava.lang.Object;,24,computeValueConversions makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,32.0,java.lang.ClassValue$Entry,32,<init> <init> <init> initLocal get forType get
+21.0.7,15.11.9,1,32.0,java.lang.ClassValue$Entry,32,makeEntry getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.9,1,16.0,java.lang.ClassValue$Identity,16,<init> <init> initLocal get forType get
+21.0.7,15.11.9,1,24.0,java.lang.ClassValue$Version,24,<init> <init> initLocal get forType get
+21.0.7,15.11.9,1,40.0,java.lang.invoke.BoundMethodHandle$Species_L,40,make bindSingle copyWithExtendL filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,40.0,java.lang.invoke.MethodType,40,makeImpl methodType changeReturnType lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,40.0,java.lang.ref.SoftReference,40,setAsTypeCache asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,48.0,java.util.HashMap,48,newHashMap makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,32.0,java.util.HashMap$EntryIterator,32,iterator makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,16.0,java.util.HashMap$EntrySet,16,entrySet makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,1,40.0,java.util.WeakHashMap$Entry,40,put startEntry getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.9,1,32.0,org.openjdk.nashorn.internal.dynalink.BiClassValue$BiClassValues,32,computeValue computeValue computeValue getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.9,1,32.0,org.openjdk.nashorn.internal.runtime.ClassCache$1,32,initLocal get forType get
+21.0.7,15.11.9,2,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,24.0,[Ljava.lang.Object;,24,computeValueConversions makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,32.0,java.lang.ClassValue$Entry,32,<init> <init> <init> initLocal get forType get
+21.0.7,15.11.9,2,32.0,java.lang.ClassValue$Entry,32,makeEntry getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.9,2,16.0,java.lang.ClassValue$Identity,16,<init> <init> initLocal get forType get
+21.0.7,15.11.9,2,24.0,java.lang.ClassValue$Version,24,<init> <init> initLocal get forType get
+21.0.7,15.11.9,2,40.0,java.lang.invoke.BoundMethodHandle$Species_L,40,make bindSingle copyWithExtendL filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,40.0,java.lang.invoke.MethodType,40,makeImpl methodType changeReturnType lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,40.0,java.lang.ref.SoftReference,40,setAsTypeCache asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,48.0,java.util.HashMap,48,newHashMap makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,32.0,java.util.HashMap$EntryIterator,32,iterator makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,16.0,java.util.HashMap$EntrySet,16,entrySet makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.9,2,40.0,java.util.WeakHashMap$Entry,40,put startEntry getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.9,2,32.0,org.openjdk.nashorn.internal.dynalink.BiClassValue$BiClassValues,32,computeValue computeValue computeValue getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.9,2,32.0,org.openjdk.nashorn.internal.runtime.ClassCache$1,32,initLocal get forType get
+21.0.7,15.11.8,2,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,24.0,[Ljava.lang.Class;,24,methodType lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,24.0,[Ljava.lang.Object;,24,computeValueConversions makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,32.0,java.lang.ClassValue$Entry,32,<init> <init> <init> initLocal get forType get
+21.0.7,15.11.8,2,32.0,java.lang.ClassValue$Entry,32,makeEntry getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.8,2,16.0,java.lang.ClassValue$Identity,16,<init> <init> initLocal get forType get
+21.0.7,15.11.8,2,24.0,java.lang.ClassValue$Version,24,<init> <init> initLocal get forType get
+21.0.7,15.11.8,2,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,48.0,java.lang.invoke.BoundMethodHandle$Species_LLL,48,make invokeStatic copyWithExtendL makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,40.0,java.lang.invoke.MethodType,40,makeImpl methodType lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,40.0,java.lang.ref.SoftReference,40,setAsTypeCache asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,48.0,java.util.HashMap,48,newHashMap makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,32.0,java.util.HashMap$EntryIterator,32,iterator makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,16.0,java.util.HashMap$EntrySet,16,entrySet makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.7,15.11.8,2,40.0,java.util.WeakHashMap$Entry,40,put startEntry getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.8,2,32.0,org.openjdk.nashorn.internal.dynalink.BiClassValue$BiClassValues,32,computeValue computeValue computeValue getFromHashMap getFromBackup get get forType get
+21.0.7,15.11.8,2,32.0,org.openjdk.nashorn.internal.runtime.ClassCache$1,32,initLocal get forType get
+21.0.11+10,15.11.8,1,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,24.0,[Ljava.lang.Class;,24,methodType lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,24.0,[Ljava.lang.Object;,24,computeValueConversions makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,32.0,java.lang.ClassValue$Entry,32,<init> <init> <init> initLocal get forType get
+21.0.11+10,15.11.8,1,32.0,java.lang.ClassValue$Entry,32,makeEntry getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.8,1,16.0,java.lang.ClassValue$Identity,16,<init> <init> initLocal get forType get
+21.0.11+10,15.11.8,1,24.0,java.lang.ClassValue$Version,24,<init> <init> initLocal get forType get
+21.0.11+10,15.11.8,1,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,48.0,java.lang.invoke.BoundMethodHandle$Species_LLL,48,make invokeStatic copyWithExtendL makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,40.0,java.lang.invoke.MethodType,40,makeImpl methodType lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,40.0,java.lang.ref.SoftReference,40,setAsTypeCache asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,48.0,java.util.HashMap,48,newHashMap makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,32.0,java.util.HashMap$EntryIterator,32,iterator makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,16.0,java.util.HashMap$EntrySet,16,entrySet makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,1,40.0,java.util.WeakHashMap$Entry,40,put startEntry getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.8,1,32.0,org.openjdk.nashorn.internal.dynalink.BiClassValue$BiClassValues,32,computeValue computeValue computeValue getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.8,1,32.0,org.openjdk.nashorn.internal.runtime.ClassCache$1,32,initLocal get forType get
+21.0.11+10,15.11.9,1,24.0,[Ljava.lang.Object;,24,computeValueConversions makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,32.0,java.lang.ClassValue$Entry,32,<init> <init> <init> initLocal get forType get
+21.0.11+10,15.11.9,1,32.0,java.lang.ClassValue$Entry,32,makeEntry getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.9,1,16.0,java.lang.ClassValue$Identity,16,<init> <init> initLocal get forType get
+21.0.11+10,15.11.9,1,24.0,java.lang.ClassValue$Version,24,<init> <init> initLocal get forType get
+21.0.11+10,15.11.9,1,40.0,java.lang.invoke.BoundMethodHandle$Species_L,40,make bindSingle copyWithExtendL filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,40.0,java.lang.invoke.MethodType,40,makeImpl methodType changeReturnType lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,40.0,java.lang.ref.SoftReference,40,setAsTypeCache asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,48.0,java.util.HashMap,48,newHashMap makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,32.0,java.util.HashMap$EntryIterator,32,iterator makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,16.0,java.util.HashMap$EntrySet,16,entrySet makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,1,40.0,java.util.WeakHashMap$Entry,40,put startEntry getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.9,1,32.0,org.openjdk.nashorn.internal.dynalink.BiClassValue$BiClassValues,32,computeValue computeValue computeValue getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.9,1,32.0,org.openjdk.nashorn.internal.runtime.ClassCache$1,32,initLocal get forType get
+21.0.11+10,15.11.9,2,24.0,[Ljava.lang.Object;,24,computeValueConversions makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,32.0,java.lang.ClassValue$Entry,32,<init> <init> <init> initLocal get forType get
+21.0.11+10,15.11.9,2,32.0,java.lang.ClassValue$Entry,32,makeEntry getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.9,2,16.0,java.lang.ClassValue$Identity,16,<init> <init> initLocal get forType get
+21.0.11+10,15.11.9,2,24.0,java.lang.ClassValue$Version,24,<init> <init> initLocal get forType get
+21.0.11+10,15.11.9,2,40.0,java.lang.invoke.BoundMethodHandle$Species_L,40,make bindSingle copyWithExtendL filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm filterReturnValue adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,40.0,java.lang.invoke.MethodType,40,makeImpl methodType changeReturnType lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,40.0,java.lang.ref.SoftReference,40,setAsTypeCache asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,48.0,java.util.HashMap,48,newHashMap makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,32.0,java.util.HashMap$EntryIterator,32,iterator makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,16.0,java.util.HashMap$EntrySet,16,entrySet makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.9,2,40.0,java.util.WeakHashMap$Entry,40,put startEntry getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.9,2,32.0,org.openjdk.nashorn.internal.dynalink.BiClassValue$BiClassValues,32,computeValue computeValue computeValue getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.9,2,32.0,org.openjdk.nashorn.internal.runtime.ClassCache$1,32,initLocal get forType get
+21.0.11+10,15.11.8,2,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,24.0,[Ljava.lang.Class;,24,copyOfRange dropParameterTypes bindArgumentType bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,24.0,[Ljava.lang.Class;,24,methodType lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,24.0,[Ljava.lang.Object;,24,computeValueConversions makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,32.0,java.lang.ClassValue$Entry,32,<init> <init> <init> initLocal get forType get
+21.0.11+10,15.11.8,2,32.0,java.lang.ClassValue$Entry,32,makeEntry getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.8,2,16.0,java.lang.ClassValue$Identity,16,<init> <init> initLocal get forType get
+21.0.11+10,15.11.8,2,24.0,java.lang.ClassValue$Version,24,<init> <init> initLocal get forType get
+21.0.11+10,15.11.8,2,40.0,java.lang.invoke.BoundMethodHandle$Species_L,40,make makeReinvoker rebind bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,40.0,java.lang.invoke.BoundMethodHandle$Species_LL,40,make invokeStatic copyWithExtendL bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,48.0,java.lang.invoke.BoundMethodHandle$Species_LLL,48,make invokeStatic copyWithExtendL makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,16.0,java.lang.invoke.LambdaFormEditor,16,lambdaFormEditor editor editor makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of bindArgumentForm bindArgumentL bindArgumentL bindArgumentL bindTo makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,24.0,java.lang.invoke.LambdaFormEditor$TransformKey,24,of filterReturnForm makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,40.0,java.lang.invoke.MethodType,40,makeImpl methodType lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,40.0,java.lang.ref.SoftReference,40,setAsTypeCache asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,48.0,java.util.HashMap,48,newHashMap makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,32.0,java.util.HashMap$EntryIterator,32,iterator makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,16.0,java.util.HashMap$EntrySet,16,entrySet makePairwiseConvertByEditor makePairwiseConvert makePairwiseConvert asTypeUncached asType adaptIdentity lambda$new$0 apply getWithObject get
+21.0.11+10,15.11.8,2,40.0,java.util.WeakHashMap$Entry,40,put startEntry getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.8,2,32.0,org.openjdk.nashorn.internal.dynalink.BiClassValue$BiClassValues,32,computeValue computeValue computeValue getFromHashMap getFromBackup get get forType get
+21.0.11+10,15.11.8,2,32.0,org.openjdk.nashorn.internal.runtime.ClassCache$1,32,initLocal get forType get

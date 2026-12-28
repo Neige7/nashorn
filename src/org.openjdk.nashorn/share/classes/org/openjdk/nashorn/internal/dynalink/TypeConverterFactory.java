@@ -119,7 +119,8 @@ final class TypeConverterFactory {
             converterMap = null;
             canConvert = null;
             identityMap = BiClassValue.computing((sourceType, targetType) ->
-                    adaptIdentity(MethodType.methodType(targetType, sourceType)));
+                    adaptIdentity(sourceType == Object.class ? IDENTITY_CONVERSION.type().changeReturnType(targetType)
+                            : MethodType.methodType(targetType, sourceType)));
             return;
         }
 
@@ -411,7 +412,12 @@ final class TypeConverterFactory {
         if (isPermanentType(type.parameterType(0)) && isPermanentType(type.returnType())) {
             return IDENTITY_CONVERSION.asType(type);
         }
-        return MethodHandles.exactInvoker(IDENTITY_CONVERSION.type()).bindTo(IDENTITY_CONVERSION).asType(type);
+        // Composing two identities gives asType its own cache without binding an
+        // invoker. Retain the fallback if the VM folds away the identity filter.
+        final MethodHandle local = MethodHandles.filterReturnValue(IDENTITY_CONVERSION, IDENTITY_CONVERSION);
+        return (local == IDENTITY_CONVERSION
+                ? MethodHandles.exactInvoker(IDENTITY_CONVERSION.type()).bindTo(IDENTITY_CONVERSION)
+                : local).asType(type);
     }
 
     private static boolean isPermanentType(final Class<?> type) {

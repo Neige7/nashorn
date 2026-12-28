@@ -114,12 +114,16 @@ public final class ConversionAllocation {
     }
 
     private static void measure(String name, Class<?> source, Object[] values, boolean custom) throws Throwable {
+        measure(name, source, values, custom, 240, 21);
+    }
+
+    private static void measure(String name, Class<?> source, Object[] values, boolean custom, int warmup, int rounds) throws Throwable {
         DynamicLinkerFactory factory = new DynamicLinkerFactory();
         factory.setClassLoader(null);
         if (custom) factory.setPrioritizedLinker(new DecliningLinker());
         LinkerServices[] services = new LinkerServices[BATCH];
         MethodHandle[] handles = new MethodHandle[BATCH];
-        for (int round = -240; round < 21; round++) {
+        for (int round = -warmup; round < rounds; round++) {
             long sample = allocated();
             long start = allocated();
             long overhead = start - sample;
@@ -156,7 +160,11 @@ public final class ConversionAllocation {
     }
 
     static Object[] pluginValues() {
-        Object[] plugin = new Object[4];
+        return pluginValues(4);
+    }
+
+    private static Object[] pluginValues(int count) {
+        Object[] plugin = new Object[count];
         for (int i = 0; i < plugin.length; i++) {
             plugin[i] = Proxy.newProxyInstance(new ClassLoader(null) {}, new Class<?>[] {Runnable.class},
                     (proxy, method, argv) -> null);
@@ -164,8 +172,49 @@ public final class ConversionAllocation {
         return plugin;
     }
 
+    // Separate the very first use of a plugin class from the first use in another linker.
+    private static void freshTargets() throws Throwable {
+        DynamicLinkerFactory factory = new DynamicLinkerFactory();
+        factory.setClassLoader(null);
+        LinkerServices[] services = new LinkerServices[16];
+        MethodHandle[] handles = new MethodHandle[services.length];
+        System.out.println("round,linker,first_B,cached_B,batch");
+        for (int round = -8; round < 21; round++) {
+            Object[] values = pluginValues(services.length);
+            for (int linker = 1; linker <= 2; linker++) {
+                for (int i = 0; i < values.length; i++) {
+                    services[i] = factory.createLinker().getLinkerServices();
+                }
+                long sample = allocated();
+                long start = allocated();
+                long overhead = start - sample;
+                for (int i = 0; i < values.length; i++) {
+                    handles[i] = services[i].getTypeConverter(Object.class, values[i].getClass());
+                }
+                long first = allocated();
+                for (int i = 0; i < values.length; i++) {
+                    if (services[i].getTypeConverter(Object.class, values[i].getClass()) != handles[i]) {
+                        throw new AssertionError("Uncached plugin converter");
+                    }
+                }
+                long end = allocated();
+                for (int i = 0; i < values.length; i++) {
+                    if (handles[i].invoke(values[i]) != values[i]) throw new AssertionError();
+                }
+                if (round >= 0) {
+                    System.out.println(round + "," + linker + "," + (first - start - overhead) + ","
+                            + (end - first - overhead) + "," + values.length);
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) throws Throwable {
         BEAN.setThreadAllocatedMemoryEnabled(true);
+        if (args.length == 1 && args[0].equals("targets")) {
+            freshTargets();
+            return;
+        }
         if (args.length == 1 && args[0].equals("mixed")) {
             mixedSources();
             return;
@@ -177,6 +226,11 @@ public final class ConversionAllocation {
         Object[] app = applicationValues();
         Object[] plugin = pluginValues();
         System.out.println("target,custom,round,create_B,first_B,cached_B,batch");
+        if (args.length == 1 && args[0].equals("warm")) {
+            measure("app", Object.class, app, false, 2400, 51);
+            measure("plugin", Object.class, plugin, false, 2400, 51);
+            return;
+        }
         for (boolean custom : new boolean[] {false, true}) {
             measure("app", Object.class, app, custom);
             measure("plugin", Object.class, plugin, custom);

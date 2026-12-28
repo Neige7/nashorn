@@ -48,6 +48,8 @@
 
 [15.11.8 混合调用中的缓存命中与首次转换复测](results/lookup.md)
 
+[15.11.9 单核首次插件转换与独立插件导入复测](results/plugin-cast.md)
+
 基准工具用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表。与历史结果对照时请用同一套基准重新测量双方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar` 后，可切换至任一测试 JDK。所有版本都使用 `working`。复测 15.10.5 等旧快照的独立兼容包时，在快照目录额外执行 `jar-java8`，再给该提交哈希追加 `-java8`。
@@ -222,7 +224,7 @@ for i in 1 2 3 4; do
 done
 ```
 
-## 15.11.3 至 15.11.8 链接器和交替执行复跑
+## 15.11.3 至 15.11.9 链接器和交替执行复跑
 
 在 Windows Git Bash 中按上文准备引擎和基准。用 JDK 21 编译下面的四个文件。复测旧主线时，将四个文件副本中的 `org.openjdk.nashorn.internal.dynalink` 改成 `jdk.dynalink`，用 `--release 11` 编译到另一个目录，并替换引擎路径和 `linker.class`。JDK 11 的直接基准额外传 `--limit-modules java.se,jdk.dynalink,jdk.unsupported,jdk.management`。
 
@@ -344,6 +346,19 @@ java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" \
 
 每个操作预热 21 轮，测量 28 轮，每轮至少 50 ms。分别累加同一 JVM 同一操作的 `total_ns`、`cpu_ns`、`total_B`，再除以 `operations` 的总和。计时含每批 128 个结果的数组写入。按相同操作比较不同引擎版本，绝对耗时与单项 JMH 分开报告。
 
+### 15.11.9 插件类首次转换与导入
+
+按本节开头的命令编译直接基准。将每个测试 JVM 绑定到同一个逻辑处理器，轮换版本顺序。类路径 `cp` 只放一个版本的引擎和依赖。导入对照沿用上文不含引擎的 `host`，`before` 和 `engine` 分别指向两个原包。
+
+```bash
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" bench.ConversionAllocation warm
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" bench.ConversionAllocation targets
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "$host" bench.AlternatingProbe importerMiss64 \
+    15.11.8 "$before" 15.11.9 "$engine"
+```
+
+`warm` 先测应用类再测插件类，各预热 2,400 批、记录 51 批，每批 128 个新链接器轮用四种类型。`targets` 每批在计数前用 16 个新加载器生成 16 个代理类。每个类先后由两个新链接器分别首次查找和再次命中，预热 8 批、记录 21 批。字节数除以 `batch` 得到每次操作的分配。`AlternatingProbe` 的末列 `cpu_ns` 记录当前线程消耗的 CPU 时间，和 `total_ns`、`total_B` 一样按引擎分别求和后除以操作总数。
+
 ## 15.11.2 首次转换与动态导入复跑
 
 先按下一节编译链接器基准。以下命令从项目根目录运行。分段分配探针使用 JDK 21 编译，运行时切换到目标 JDK。测旧主线时也要像下一节那样替换链接器命名空间、编译目标和运行类路径。
@@ -376,7 +391,7 @@ java -cp "$host;$engine" -Dengine.version=15.11.2 org.openjdk.jmh.Main -foe true
     -jvmArgsPrepend -XX:+LogCompilation -jvmArgsPrepend -XX:LogFile=extension-%p.xml '.*[.]scriptExtensionClass$'
 ```
 
-`ConversionAllocation` 每行是 128 次操作的字节总数，已扣除分配计数器自身开销。应用类和插件类分别从 `Object` 及 `Serializable` 转换。`custom=true` 表示安装了返回空结果的转换器工厂。导入探针检查两种名称的查询次数，以纳秒报告整批脚本和委托给实际加载器的耗时。用 JMH 测固定导入集合时，在 Java 命令中加入 `-Dnashorn.args=--cache-import-misses`，不要对检查动态查询次数的探针启用该选项。
+`ConversionAllocation` 默认每行是 128 次操作的字节总数，已扣除分配计数器自身开销。应用类和插件类分别从 `Object` 及 `Serializable` 转换。`custom=true` 表示安装了返回空结果的转换器工厂。导入探针检查两种名称的查询次数，以纳秒报告整批脚本和委托给实际加载器的耗时。用 JMH 测固定导入集合时，在 Java 命令中加入 `-Dnashorn.args=--cache-import-misses`，不要对检查动态查询次数的探针启用该选项。
 
 报告中的多进程对照每次使用 `-f 1`，按轮次切换版本的执行顺序。上面的多 fork 命令便于复测单个版本。
 

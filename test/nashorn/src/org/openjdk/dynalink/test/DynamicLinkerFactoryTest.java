@@ -136,6 +136,22 @@ public class DynamicLinkerFactoryTest {
         Assert.assertSame(services.getTypeConverter(Number.class, Integer.class), cast);
         Assert.assertEquals((int)cast.invoke(42), 42);
         Assert.assertFalse(services.canConvert(Number.class, Integer.class));
+        Assert.assertEquals((int)services.getTypeConverter(Object.class, int.class).invoke((Object)42), 42);
+        services.getTypeConverter(Object.class, void.class).invokeExact((Object)42);
+        final Object plugin = java.lang.reflect.Proxy.newProxyInstance(new ClassLoader(null) {},
+                new Class<?>[] {Runnable.class}, (proxy, method, args) -> null);
+        final Class<?> pluginType = plugin.getClass();
+        final MethodHandle pluginCast = services.getTypeConverter(Object.class, pluginType);
+        Assert.assertSame(pluginCast.invoke(plugin), plugin);
+        Assert.assertNull(pluginCast.invoke((Object)null));
+        try {
+            pluginCast.invoke(new Object());
+            Assert.fail("A plugin cast must check its result type");
+        } catch (final ClassCastException expected) {
+            // A failed cast must not replace the linker-local converter.
+        }
+        Assert.assertSame(services.getTypeConverter(Object.class, pluginType), pluginCast);
+        Assert.assertNotSame(factory.createLinker().getLinkerServices().getTypeConverter(Object.class, pluginType), pluginCast);
         // Mix Object with several parent-loaded sources and their inverses on one local class.
         final Object value = new ArrayList<Object>() { private static final long serialVersionUID = 1L; };
         final Class<?> type = value.getClass();

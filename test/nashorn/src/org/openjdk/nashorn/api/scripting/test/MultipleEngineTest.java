@@ -307,6 +307,9 @@ public class MultipleEngineTest {
         assertSame(services.getTypeConverter(type, java.io.Serializable.class), toHost);
         assertSame(services.getTypeConverter(liveType, type).type().returnType(), type);
         assertSame(services.getTypeConverter(type, liveType).type().returnType(), liveType);
+        // Leave the last adaptation pointing at a retiring array class until the GC check.
+        final Class<?> arrayType = java.lang.reflect.Array.newInstance(type, 0).getClass();
+        assertSame(services.getTypeConverter(Object.class, arrayType).type().returnType(), arrayType);
         return new WeakReference<>(retiring, queue);
     }
 

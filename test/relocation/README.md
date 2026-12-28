@@ -15,6 +15,10 @@ ant -k -f test/relocation/build.xml verify
 
 每组的 HTML 和 XML 报告位于 `build/relocation/<组名>/reports/`。下表的数字为 TestNG 方法执行数，不代表断言数量或分支覆盖率。
 
+## 15.11.9 插件类型转换
+
+在原有的 `conversionsWithoutFactories` 中检查 `Object` 到基本类型、`void` 和独立加载器代理类的转换。验证对象身份、空值、错误类型抛出的 `ClassCastException`、失败后复用同一转换器，以及不同链接器之间的隔离。插件卸载测试将最后一次适配指向即将卸载的插件数组类。详见[单核转换与插件回收对照](../performance/results/plugin-cast.md)。
+
 ## 15.11.7 首次转换和混合来源
 
 每组仍为 452 项。无自定义工厂时，用五种来源转换到同一目标类，再按相反顺序验证双向转换的签名、对象身份和原句柄复用。并发测试还会先占用首个反向位置，再让两个线程同时请求另一种来源的转换。插件卸载前会扩展两个方向的映射并复查 `Object` 句柄。详见[首次转换与创建对照](../performance/results/plain.md)。

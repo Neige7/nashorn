@@ -1,0 +1,17 @@
+jdk,version,first,second
+8u441,15.11.8,pass,loader-constraint
+8u441,15.11.9,pass,loader-constraint
+11.0.26,15.11.8,pass,loader-constraint
+11.0.26,15.11.9,pass,loader-constraint
+16.0.2,15.11.8,pass,pass
+16.0.2,15.11.9,pass,pass
+17.0.15,15.11.8,pass,pass
+17.0.15,15.11.9,pass,pass
+21.0.7,15.11.8,pass,pass
+21.0.7,15.11.9,pass,pass
+21.0.11+10,15.11.8,pass,pass
+21.0.11+10,15.11.9,pass,pass
+24.0.1,15.11.8,pass,pass
+24.0.1,15.11.9,pass,pass
+25,15.11.8,pass,pass
+25,15.11.9,pass,pass
