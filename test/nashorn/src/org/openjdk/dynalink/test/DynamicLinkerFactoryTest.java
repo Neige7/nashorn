@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.ServiceConfigurationError;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -50,6 +51,7 @@ import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
 import org.openjdk.nashorn.internal.dynalink.Operation;
 import org.openjdk.nashorn.internal.dynalink.SecureLookupSupplier;
 import org.openjdk.nashorn.internal.dynalink.StandardNamespace;
+import org.openjdk.nashorn.internal.dynalink.beans.BeansLinker;
 import org.openjdk.nashorn.internal.dynalink.linker.ConversionComparator;
 import org.openjdk.nashorn.internal.dynalink.linker.ConversionComparator.Comparison;
 import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
@@ -60,6 +62,7 @@ import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
 import org.openjdk.nashorn.internal.dynalink.linker.TypeBasedGuardingDynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.linker.support.SimpleLinkRequest;
 import org.openjdk.nashorn.internal.dynalink.support.SimpleRelinkableCallSite;
+import org.openjdk.nashorn.internal.runtime.ClassCache;
 import org.openjdk.nashorn.api.scripting.AbstractJSObject;
 import org.testng.Assert;
 import org.testng.annotations.Test;
@@ -225,6 +228,93 @@ public class DynamicLinkerFactoryTest {
     }
 
     @Test
+    public void defaultFallbackSnapshots() throws Throwable {
+        final DynamicLinkerFactory factory = newDynamicLinkerFactory(true);
+        factory.setPrioritizedLinker((request, services) -> null);
+        final LinkerServices original = factory.createLinker().getLinkerServices();
+        factory.setFallbackLinkers();
+        final LinkerServices disabled = factory.createLinker().getLinkerServices();
+        factory.setFallbackLinkers((GuardingDynamicLinker[])null);
+        final LinkerServices restored = factory.createLinker().getLinkerServices();
+        factory.setPrioritizedLinker((request, services) -> new GuardedInvocation(MethodHandles.identity(Object.class)));
+        final LinkerServices overridden = factory.createLinker().getLinkerServices();
+        final CallSiteDescriptor descriptor = new CallSiteDescriptor(MethodHandles.publicLookup(),
+                GET_PROPERTY.named("empty"), MethodType.methodType(Object.class, Object.class));
+        final Object receiver = new ArrayList<>();
+        final LinkRequest request = new SimpleLinkRequest(descriptor, false, receiver);
+        Assert.assertNull(disabled.getGuardedInvocation(request));
+        Assert.assertSame(overridden.getGuardedInvocation(request).getInvocation().invoke(receiver), receiver);
+        for (final LinkerServices services : Arrays.asList(original, restored)) {
+            Assert.assertEquals(services.getGuardedInvocation(request).getInvocation().invoke(receiver), Boolean.TRUE);
+        }
+    }
+
+    @Test
+    public void dynamicMethodSignatures() throws Throwable {
+        final DynamicLinker linker = newDynamicLinkerFactory(true).createLinker();
+        final Operation getMethod = GET.withNamespace(StandardNamespace.METHOD);
+        final Object receiver = "sample";
+        for (final String name : Arrays.asList("charAt", "substring")) {
+            final CallSiteDescriptor descriptor = new CallSiteDescriptor(MethodHandles.publicLookup(),
+                    getMethod.named(name), MethodType.methodType(Object.class, Object.class));
+            final Object method = linker.link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker().invokeExact(receiver);
+            final String text = method.toString();
+            Assert.assertEquals(method.toString(), text);
+            if (name.equals("charAt")) {
+                Assert.assertEquals(text, "[" + method.getClass().getName() + " char java.lang.String.charAt(int)]");
+            } else {
+                Assert.assertTrue(text.contains("String java.lang.String.substring(int)"), text);
+                Assert.assertTrue(text.contains("String java.lang.String.substring(int,int)"), text);
+            }
+        }
+        final Object constructor = BeansLinker.getConstructorMethod(ArrayList.class, "int");
+        Assert.assertTrue(BeansLinker.isDynamicConstructor(constructor));
+        Assert.assertEquals(constructor.toString(), "[" + constructor.getClass().getName() + " java.util.ArrayList(int)]");
+    }
+
+    @Test
+    public void concurrentClassCacheInitialization() throws Exception {
+        final ClassCache<Object> cache = new ClassCache<Object>() {
+            @Override protected Object computeValue(final Class<?> type) {
+                Assert.assertFalse(Thread.holdsLock(this));
+                return new Object();
+            }
+        };
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (final Class<?> type : new Class<?>[] {String.class, getClass()}) {
+                final CyclicBarrier start = new CyclicBarrier(2);
+                final Callable<Object> read = () -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return cache.get(type);
+                };
+                final Future<Object> first = pool.submit(read);
+                final Future<Object> second = pool.submit(read);
+                final Object value = first.get(20, TimeUnit.SECONDS);
+                Assert.assertSame(second.get(20, TimeUnit.SECONDS), value);
+                Assert.assertSame(cache.get(type), value);
+            }
+            Assert.assertNotSame(cache.get(String.class), cache.get(getClass()));
+            final LinkerServices services = newDynamicLinkerFactory(true).createLinker().getLinkerServices();
+            for (final Class<?> type : new Class<?>[] {DynamicLinker.class, DynamicLinkerFactory.class}) {
+                final CyclicBarrier start = new CyclicBarrier(2);
+                final Callable<MethodHandle> read = () -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return services.getTypeConverter(Object.class, type);
+                };
+                final Future<MethodHandle> first = pool.submit(read);
+                final Future<MethodHandle> second = pool.submit(read);
+                final MethodHandle cast = first.get(20, TimeUnit.SECONDS);
+                Assert.assertEquals(cast.type(), MethodType.methodType(type, Object.class));
+                Assert.assertSame(second.get(20, TimeUnit.SECONDS), cast);
+                Assert.assertSame(services.getTypeConverter(Object.class, type), cast);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     public void converterRegistrationOrder() throws Throwable {
         class Converter implements GuardingDynamicLinker, GuardingTypeConverterFactory, ConversionComparator {
             final int value;
@@ -271,6 +361,7 @@ public class DynamicLinkerFactoryTest {
     @Test
     public void rediscoverLinkers() throws Exception {
         final DynamicLinkerFactory factory = newDynamicLinkerFactory(true);
+        factory.setPrioritizedLinker((request, services) -> null);
         final CallSiteDescriptor descriptor = new CallSiteDescriptor(MethodHandles.publicLookup(),
                 GET.withNamespace(StandardNamespace.METHOD).named("to_string"), MethodType.methodType(Object.class, Object.class));
         final LinkRequest request = new SimpleLinkRequest(descriptor, false, "receiver");

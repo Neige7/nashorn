@@ -29,7 +29,6 @@ import java.security.AccessControlContext;
 import java.security.Permission;
 import java.security.Permissions;
 import java.security.ProtectionDomain;
-import java.util.stream.Stream;
 
 /**
  * Utility class for creating permission-restricting {@link AccessControlContext}s.
@@ -75,6 +74,10 @@ public final class AccessControlContextFactory {
     }
 
     private static Permission[] makeRuntimePermissions(final String... runtimePermissionNames) {
-        return Stream.of(runtimePermissionNames).map(RuntimePermission::new).toArray(Permission[]::new);
+        final Permission[] permissions = new Permission[runtimePermissionNames.length];
+        for (int i = 0; i < runtimePermissionNames.length; i++) {
+            permissions[i] = new RuntimePermission(runtimePermissionNames[i]);
+        }
+        return permissions;
     }
 }

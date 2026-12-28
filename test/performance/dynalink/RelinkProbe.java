@@ -9,10 +9,18 @@ import java.lang.management.ManagementFactory;
 import java.net.URL;
 import java.net.URLClassLoader;
 
-/** Alternate isolated copies of LinkBenchmark.relink on one thread. */
+/** Alternate isolated copies of the relink or conversion benchmarks on one thread. */
 public final class RelinkProbe {
     public static void main(String[] args) throws Throwable {
         if (args.length < 4) throw new IllegalArgumentException("platformClasses privateClasses (main|jar) ...");
+        String method = System.getProperty("probe", "relink");
+        boolean relink = method.equals("relink");
+        boolean canConvert = method.equals("createAndCanConvert") || method.equals("cachedCanConvert");
+        if (!relink && !canConvert && !method.equals("createWithFreshFactory") && !method.equals("freshSerializablePluginCast")
+                && !method.equals("firstSerializableCast") && !method.equals("firstSerializablePluginCast")
+                && !method.equals("cachedSerializablePluginCast")) {
+            throw new IllegalArgumentException(method);
+        }
         int count = args.length - 2;
         ThreadMXBean bean = (ThreadMXBean)ManagementFactory.getThreadMXBean();
         bean.setThreadAllocatedMemoryEnabled(true);
@@ -31,18 +39,20 @@ public final class RelinkProbe {
                 URLClassLoader loader = loaders[i] = new URLClassLoader(urls, RelinkProbe.class.getClassLoader());
                 String linker = (platform ? "jdk" : "org.openjdk.nashorn.internal") + ".dynalink.DynamicLinker";
                 System.setProperty("linker.class", linker);
-                Class<?> type = loader.loadClass("bench.LinkBenchmark");
+                Class<?> type = loader.loadClass(relink ? "bench.LinkBenchmark" : "bench.DecliningBenchmark");
                 if (type.getClassLoader() != loader || !platform && loader.loadClass(linker).getClassLoader() != loader) {
                     throw new AssertionError("Keep benchmark classes and engines off the host class path");
                 }
                 Object target = type.getConstructor().newInstance();
                 type.getMethod("setup").invoke(target);
-                MethodHandle call = MethodHandles.publicLookup().findVirtual(type, "relink",
-                        MethodType.methodType(Object.class)).bindTo(target);
+                MethodHandle call = MethodHandles.publicLookup().unreflect(type.getMethod(method))
+                        .bindTo(target).asType(MethodType.methodType(Object.class));
                 calls[i] = call;
                 first[i] = call.invokeExact();
                 second[i] = call.invokeExact();
-                if (first[i] == second[i]) throw new AssertionError();
+                if (canConvert ? first[i] != Boolean.FALSE || second[i] != Boolean.FALSE : first[i] == second[i]) {
+                    throw new AssertionError();
+                }
             }
             System.out.println("round,position,engine,operations,total_ns,cpu_ns,total_B");
             for (int round = -40; round < 30; round++) {
@@ -55,8 +65,21 @@ public final class RelinkProbe {
                     long elapsed;
                     int ops = 0;
                     do {
-                        for (int j = 0; j < 64; j++) {
-                            if (call.invokeExact() != first[i] || call.invokeExact() != second[i]) throw new AssertionError();
+                        if (relink) {
+                            for (int j = 0; j < 64; j++) {
+                                if (call.invokeExact() != first[i] || call.invokeExact() != second[i]) throw new AssertionError();
+                            }
+                        } else if (canConvert) {
+                            for (int j = 0; j < 128; j++) {
+                                if (call.invokeExact() != Boolean.FALSE) throw new AssertionError();
+                            }
+                        } else {
+                            // Consecutive calls create distinct linkers or target different classes.
+                            for (int j = 0; j < 128; j++) {
+                                Object result = call.invokeExact();
+                                if (result == null || result == first[i]) throw new AssertionError();
+                                first[i] = result;
+                            }
                         }
                         ops += 128;
                         elapsed = System.nanoTime() - start;

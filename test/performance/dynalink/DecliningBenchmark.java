@@ -37,6 +37,10 @@ public class DecliningBenchmark {
         linker = createWithFactory();
         if (createWithFreshFactory() == linker || createWithFactoryAndRead() != bean
                 || createAndCanConvert() || cachedCanConvert()) throw new AssertionError();
+        if (createWithFreshFactoryAndRead() != bean) throw new AssertionError();
+        for (Object value : plugins) {
+            if (freshSerializablePluginCast().invoke(value) != value) throw new AssertionError();
+        }
         for (Object value : app) {
             if (firstSerializableCast().invoke(value) != value) throw new AssertionError();
         }
@@ -61,6 +65,14 @@ public class DecliningBenchmark {
 
     @Benchmark public Object createWithFactoryAndRead() throws Throwable {
         return createWithFactory().link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker().invokeExact(bean);
+    }
+
+    @Benchmark public Object createWithFreshFactoryAndRead() throws Throwable {
+        return createWithFreshFactory().link(new SimpleRelinkableCallSite(descriptor)).dynamicInvoker().invokeExact(bean);
+    }
+
+    @Benchmark public MethodHandle freshSerializablePluginCast() {
+        return createWithFreshFactory().getLinkerServices().getTypeConverter(Serializable.class, plugins[index++ & 3].getClass());
     }
 
     @Benchmark public boolean createAndCanConvert() {

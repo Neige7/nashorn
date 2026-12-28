@@ -40,6 +40,8 @@
 
 [15.11.4 自定义工厂、低负载 JS 重载和高频重链接](results/factory.md)
 
+[15.11.5 新建工厂、并发加载引擎和插件内存](results/fresh.md)
+
 基准工具用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表。与历史结果对照时请用同一套基准重新测量双方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar` 后，可切换至任一测试 JDK。所有版本都使用 `working`。复测 15.10.5 等旧快照的独立兼容包时，在快照目录额外执行 `jar-java8`，再给该提交哈希追加 `-java8`。
@@ -64,7 +66,21 @@ for mode in startup first shared bundled cycles; do
     java -Xms512m -Xmx512m -XX:+UseG1GC -cp "$cp" \
         -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker bench.EngineFootprint "$mode"
 done
+
+# 每一行都在新 JVM 中测量，宿主引擎始终存活。
+for count in 1 4 8 16; do
+    java -Xms512m -Xmx512m -XX:+UseG1GC -cp "$cp" \
+        -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker bench.EngineFootprint bundled "$count"
+done
+for mode in shared parallel; do
+    java -Xms512m -Xmx512m -XX:+UseG1GC -cp "$cp" \
+        -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker bench.EngineFootprint "$mode" 8
+done
 ```
+
+`bundled` 给每个插件独立的引擎类加载器，逐个启动并保留所有编译脚本。`parallel` 为每个插件创建一个线程，所有线程到齐后同时初始化。`shared` 在宿主的同一份引擎类上创建多个脚本引擎。可选的第二个参数指定数量，默认 4，`cycles` 按这个数量连续卸载四批。
+
+单批输出依次为版本、模式、数量、存活时的堆字节数、元空间字节数和类数、释放后的同三项、回收的加载器数和请求 GC 的次数。内存和类数都减去宿主基线。`parallel` 另附加载期间每隔约 10 ms 采样的堆和元空间最大增量。峰值包括未回收的临时对象，可能遗漏短于采样间隔的尖峰。
 
 从仓库根目录运行，使用 Git Bash、JDK 21、Ant、Maven 和 Python 3.10+。设置 JAVA_HOME，确保 java、ant、mvn 和 python 可用。基准使用本地提交的归档，不切换分支，也不包含未提交的源码。JMH 1.37 的每次运行只加载一份引擎及对应的 ASM 9.11.1。
 
@@ -200,7 +216,7 @@ for i in 1 2 3 4; do
 done
 ```
 
-## 15.11.3 和 15.11.4 链接器和交替执行复跑
+## 15.11.3 至 15.11.5 链接器和交替执行复跑
 
 在 Windows Git Bash 中按上文准备引擎和基准。用 JDK 21 编译下面的四个文件。复测旧主线时，将四个文件副本中的 `org.openjdk.nashorn.internal.dynalink` 改成 `jdk.dynalink`，用 `--release 11` 编译到另一个目录，并替换引擎路径和 `linker.class`。JDK 11 的直接基准额外传 `--limit-modules java.se,jdk.dynalink,jdk.unsupported,jdk.management`。
 
@@ -221,6 +237,15 @@ java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" bench.ConversionA
 `createAndRead` 包含新建链接器、链接新调用点及首次读属性。`DecliningBenchmark` 使用与分段分配探针相同的拒绝工厂、四个普通类和四个独立加载器的代理类。两项 `firstSerializable` 包含创建成本。分段探针分别报告创建、首次请求和再次查找。
 
 `createWithFactory` 复用已经配置好的工厂。`createWithFreshFactory` 每次都新建工厂并注册转换器。`createWithFactoryAndRead` 还会链接一个调用点并读取 JavaBean 属性。`createAndCanConvert` 计入首次检查转换能力的成本，`cachedCanConvert` 在已经检查过相同类型对的链接器上重复查询。
+
+15.11.5 的专项对照按三个版本的六种排列各执行一轮。新建工厂后，`createWithFreshFactoryAndRead` 继续链接并读取属性，`freshSerializablePluginCast` 继续为插件代理类请求第一个转换句柄。`firstSerializablePluginCast` 复用工厂，为每个新链接器执行同样的首次请求。分段探针的 `fresh` 模式分别报告工厂创建和类加载器设置、注册转换器、创建链接器、首次请求转换句柄四个阶段的字节数，每列除以同一行的 `batch` 得到每次分配量。
+
+```bash
+java -cp "build/perf/pairs;$cp" -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker \
+    org.openjdk.jmh.Main -foe true -prof gc -f 1 -wi 7 -w 400ms -i 7 -r 350ms \
+    '^bench[.](DecliningBenchmark|LinkBenchmark)[.](createWithFactory|createWithFreshFactory|createWithFreshFactoryAndRead|freshSerializablePluginCast|firstSerializablePluginCast|cachedSerializablePluginCast|relink)$'
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" bench.ConversionAllocation fresh
+```
 
 复测 15.11.4 时，在同一组逻辑处理器上按轮次交替运行旧版、15.11.2、15.11.3 和 15.11.4，每次只跑一个版本的一个独立 JVM。以下命令中的 `cp` 与版本信息随被测引擎切换。低负载和混合核心的参数、轮换次序以及每一轮的配对规则见[专项报告](results/factory.md)。
 
@@ -252,6 +277,17 @@ java -Xms512m -Xmx512m -XX:+UseG1GC -cp 'build/perf/probe;build/perf/harness/dep
 ```
 
 每个进程轮换后五个参数的次序。先按进程和加载器分别累计 `total_ns`、`cpu_ns`、`total_B` 和 `operations`，再用前三项分别除以操作数。线程 CPU 时间只覆盖当前调用线程，保留墙钟时间用于对照。
+
+15.11.5 在同一线程上轮换三个引擎，另测每次重建工厂以及紧接着请求插件转换句柄。下面的 `before` 指向 15.11.4，`engine` 指向 15.11.5。在 JDK 8 上把 `main` 参数换成 15.10.5 兼容包的路径。每组运行三次，循环移动最后三个参数，使每个引擎各排在第一位一次。
+
+```bash
+for probe in createWithFreshFactory freshSerializablePluginCast firstSerializableCast \
+             firstSerializablePluginCast createAndCanConvert cachedCanConvert cachedSerializablePluginCast relink; do
+    java -Xms512m -Xmx512m -XX:+UseG1GC -Dprobe="$probe" \
+        -cp 'build/perf/probe;build/perf/harness/dependency/*;build/nashorn/dependencies/9.11.1/*' \
+        bench.RelinkProbe build/perf/main build/perf/pairs main "$before" "$engine"
+done
+```
 
 复核 JDK 8 的内联差异时，用下节的编译日志方式跑 `scriptExtensionOverloaded`。只在诊断用的 JMH fork 中传入以下两项，分别把 `inline` 换成 `dontinline` 可构造四个组合。由 `LogCompilation` 中的 `call` 方法编号和紧随的 `inline_success`、`inline_fail` 确认实际决策。正常基准不传这些选项。
 

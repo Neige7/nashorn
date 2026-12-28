@@ -114,8 +114,12 @@ abstract class DynamicMethod {
     abstract boolean contains(SingleDynamicMethod method);
 
     static String getClassAndMethodName(final Class<?> clazz, final String name) {
+        return getClassName(clazz) + "." + name;
+    }
+
+    static String getClassName(final Class<?> clazz) {
         final String clazzName = clazz.getCanonicalName();
-        return (clazzName == null ? clazz.getName() : clazzName) + "." + name;
+        return clazzName == null ? clazz.getName() : clazzName;
     }
 
     @Override

@@ -117,6 +117,9 @@ public final class DynamicLinkerFactory {
      */
     private static final int DEFAULT_UNSTABLE_RELINK_THRESHOLD = 8;
 
+    // The default BeansLinker has no per-factory state or custom missing-member handler.
+    private static final List<BeansLinker> DEFAULT_FALLBACK = Collections.singletonList(new BeansLinker());
+
     private boolean classLoaderExplicitlySet = false;
     private ClassLoader classLoader;
 
@@ -355,7 +358,7 @@ public final class DynamicLinkerFactory {
             prioritizedLinkers = Collections.emptyList();
         }
         if(fallbackLinkers == null) {
-            fallbackLinkers = Collections.singletonList(new BeansLinker());
+            fallbackLinkers = DEFAULT_FALLBACK;
         }
 
         final Linkers linkers = composeLinkers(discoverAutoLoadLinkers());
@@ -372,6 +375,13 @@ public final class DynamicLinkerFactory {
         private static final GuardingTypeConverterFactory[] NO_CONVERTERS = new GuardingTypeConverterFactory[0];
         final GuardingDynamicLinker composite;
         final GuardingTypeConverterFactory[] converters;
+
+        Linkers(final GuardingDynamicLinker first) {
+            // The default fallback is neither type-based nor a converter.
+            composite = new CompositeGuardingDynamicLinker(Arrays.asList(first, DEFAULT_FALLBACK.get(0)));
+            converters = first instanceof GuardingTypeConverterFactory
+                    ? new GuardingTypeConverterFactory[] { (GuardingTypeConverterFactory)first } : NO_CONVERTERS;
+        }
 
         Linkers(final GuardingDynamicLinker composite, final List<? extends GuardingDynamicLinker> linkers, final int count) {
             this.composite = composite;
@@ -390,8 +400,14 @@ public final class DynamicLinkerFactory {
     }
 
     private Linkers composeLinkers(final List<GuardingDynamicLinker> discovered) {
-        if (discovered.isEmpty() && configuredLinkers != null) {
-            return configuredLinkers;
+        if (discovered.isEmpty()) {
+            if (configuredLinkers != null) {
+                return configuredLinkers;
+            }
+            if (fallbackLinkers == DEFAULT_FALLBACK && prioritizedLinkers.size() == 1) {
+                configuredLinkers = new Linkers(prioritizedLinkers.get(0));
+                return configuredLinkers;
+            }
         }
         final List<? extends GuardingDynamicLinker> linkers = getLinkers(discovered);
         // Count converters in the original order. Combining adjacent type-based

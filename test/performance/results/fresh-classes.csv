@@ -1,0 +1,4 @@
+jdk,engine,children,loaded_per_child,block_B,private_dynalink_per_copy,lambdas_per_copy,strings,strings_B,byte_arrays,byte_arrays_B,concurrent_maps,concurrent_maps_B,simple_methods,simple_methods_B,local_class_values,local_class_values_B
+21.0.11+10,main,8,554,35034608,0,0,32810,787440,33543,2213824,469,30016,268,6432,27,864
+21.0.11+10,before,8,678,39240640,116,26,33951,814824,34680,2325640,603,38592,828,19872,90,2880
+21.0.11+10,after,8,670,39147296,108,18,32932,790368,33661,2257584,603,38592,828,26496,54,1728

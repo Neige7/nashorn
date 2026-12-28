@@ -7,6 +7,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Proxy;
 import java.util.function.Supplier;
+import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
 import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
 import org.openjdk.nashorn.internal.dynalink.linker.GuardingDynamicLinker;
@@ -34,6 +35,46 @@ public final class ConversionAllocation {
 
     private static long allocated() {
         return BEAN.getThreadAllocatedBytes(THREAD);
+    }
+
+    // Retain every factory and linker across the counters to include their full allocation.
+    private static void freshFactory() throws Throwable {
+        Object[] plugins = pluginValues();
+        DynamicLinkerFactory[] factories = new DynamicLinkerFactory[BATCH];
+        DynamicLinker[] linkers = new DynamicLinker[BATCH];
+        MethodHandle[] handles = new MethodHandle[BATCH];
+        System.out.println("round,factory_B,register_B,link_B,first_B,batch");
+        for (int round = -240; round < 21; round++) {
+            long sample = allocated();
+            long start = allocated();
+            long overhead = start - sample;
+            for (int i = 0; i < BATCH; i++) {
+                factories[i] = new DynamicLinkerFactory();
+                factories[i].setClassLoader(null);
+            }
+            long created = allocated();
+            for (DynamicLinkerFactory factory : factories) {
+                factory.setPrioritizedLinker(new DecliningLinker());
+            }
+            long registered = allocated();
+            for (int i = 0; i < BATCH; i++) {
+                linkers[i] = factories[i].createLinker();
+            }
+            long linked = allocated();
+            for (int i = 0; i < BATCH; i++) {
+                handles[i] = linkers[i].getLinkerServices().getTypeConverter(Serializable.class, plugins[i & 3].getClass());
+            }
+            long end = allocated();
+            for (int i = 0; i < BATCH; i++) {
+                Object value = plugins[i & 3];
+                if (handles[i].invoke(value) != value || linkers[i].getLinkerServices()
+                        .getTypeConverter(Serializable.class, value.getClass()) != handles[i]) throw new AssertionError();
+            }
+            if (round >= 0) {
+                System.out.println(round + "," + (created - start - overhead) + "," + (registered - created - overhead)
+                        + "," + (linked - registered - overhead) + "," + (end - linked - overhead) + "," + BATCH);
+            }
+        }
     }
 
     private static void measure(String name, Class<?> source, Object[] values, boolean custom) throws Throwable {
@@ -89,6 +130,10 @@ public final class ConversionAllocation {
 
     public static void main(String[] args) throws Throwable {
         BEAN.setThreadAllocatedMemoryEnabled(true);
+        if (args.length == 1 && args[0].equals("fresh")) {
+            freshFactory();
+            return;
+        }
         Object[] app = applicationValues();
         Object[] plugin = pluginValues();
         System.out.println("target,custom,round,create_B,first_B,cached_B,batch");

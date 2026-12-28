@@ -37,27 +37,46 @@ import java.util.concurrent.ConcurrentMap;
 public abstract class ClassCache<T> {
     private static final ClassLoader OWNER = ClassCache.class.getClassLoader();
 
-    private final ConcurrentMap<Class<?>, T> host = new ConcurrentHashMap<>();
-    private final ClassValue<T> local = new ClassValue<T>() {
-        @Override
-        protected T computeValue(final Class<?> type) {
-            return ClassCache.this.computeValue(type);
+    // Many linker caches are unused or only see types from one side of the
+    // loader boundary. Publish each store once, before computing any values.
+    private volatile ConcurrentMap<Class<?>, T> host;
+    private volatile ClassValue<T> local;
+
+    private synchronized ClassValue<T> initLocal() {
+        if (local == null) {
+            local = new ClassValue<T>() {
+                @Override
+                protected T computeValue(final Class<?> type) {
+                    return ClassCache.this.computeValue(type);
+                }
+            };
         }
-    };
+        return local;
+    }
+
+    private synchronized ConcurrentMap<Class<?>, T> initHost() {
+        if (host == null) {
+            host = new ConcurrentHashMap<>();
+        }
+        return host;
+    }
 
     protected abstract T computeValue(Class<?> type);
 
     public final T get(final Class<?> type) {
         if (!isHostClass(type)) {
-            return local.get(type);
+            final ClassValue<T> cache = local;
+            return (cache == null ? initLocal() : cache).get(type);
         }
-        final T existing = host.get(type);
+        final ConcurrentMap<Class<?>, T> cache = host;
+        final ConcurrentMap<Class<?>, T> map = cache == null ? initHost() : cache;
+        final T existing = map.get(type);
         if (existing != null) {
             return existing;
         }
         // Linking can recurse, so do not run user code inside computeIfAbsent.
         final T value = computeValue(type);
-        final T prior = host.putIfAbsent(type, value);
+        final T prior = map.putIfAbsent(type, value);
         return prior == null ? value : prior;
     }
 

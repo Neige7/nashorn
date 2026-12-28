@@ -162,8 +162,9 @@ public final class NamespaceOperation implements Operation {
             throw new IllegalArgumentException("Must specify at least one namespace");
         }
         for(int i = 0; i < namespaces.length; ++i) {
-            final int fi = i;
-            Objects.requireNonNull(namespaces[i], () -> "operations[" + fi + "] is null");
+            if (this.namespaces[i] == null) {
+                throw new NullPointerException("operations[" + i + "] is null");
+            }
         }
     }
 

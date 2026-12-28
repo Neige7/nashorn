@@ -64,7 +64,6 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodType;
 import java.util.Objects;
-import java.util.function.Supplier;
 
 /**
  * Call site descriptors contain all the information necessary for linking a
@@ -140,8 +139,8 @@ public class CallSiteDescriptor extends SecureLookupSupplier {
 
         if (getClass() != CallSiteDescriptor.class) {
             assertChangeInvariants(changed, "changeMethodTypeInternal");
-            alwaysAssert(operation == changed.operation, () -> "changeMethodTypeInternal must not change the descriptor's operation");
-            alwaysAssert(newMethodType == changed.methodType, () -> "changeMethodTypeInternal didn't set the correct new method type");
+            alwaysAssert(operation == changed.operation, "changeMethodTypeInternal", " must not change the descriptor's operation");
+            alwaysAssert(newMethodType == changed.methodType, "changeMethodTypeInternal", " didn't set the correct new method type");
         }
         return changed;
     }
@@ -181,8 +180,8 @@ public class CallSiteDescriptor extends SecureLookupSupplier {
 
         if (getClass() != CallSiteDescriptor.class) {
             assertChangeInvariants(changed, "changeOperationInternal");
-            alwaysAssert(methodType == changed.methodType, () -> "changeOperationInternal must not change the descriptor's method type");
-            alwaysAssert(newOperation == changed.operation, () -> "changeOperationInternal didn't set the correct new operation");
+            alwaysAssert(methodType == changed.methodType, "changeOperationInternal", " must not change the descriptor's method type");
+            alwaysAssert(newOperation == changed.operation, "changeOperationInternal", " didn't set the correct new operation");
         }
         return changed;
     }
@@ -273,14 +272,14 @@ public class CallSiteDescriptor extends SecureLookupSupplier {
     }
 
     private void assertChangeInvariants(final CallSiteDescriptor changed, final String caller) {
-        alwaysAssert(changed != null, () -> caller + " must not return null.");
-        alwaysAssert(getClass() == changed.getClass(), () -> caller + " must not change the descriptor's class");
-        alwaysAssert(lookupsEqual(getLookupPrivileged(), changed.getLookupPrivileged()), () -> caller + " must not change the descriptor's lookup");
+        alwaysAssert(changed != null, caller, " must not return null.");
+        alwaysAssert(getClass() == changed.getClass(), caller, " must not change the descriptor's class");
+        alwaysAssert(lookupsEqual(getLookupPrivileged(), changed.getLookupPrivileged()), caller, " must not change the descriptor's lookup");
     }
 
-    private static void alwaysAssert(final boolean cond, final Supplier<String> errorMessage) {
+    private static void alwaysAssert(final boolean cond, final String caller, final String message) {
         if (!cond) {
-            throw new AssertionError(errorMessage.get());
+            throw new AssertionError(caller + message);
         }
     }
 }

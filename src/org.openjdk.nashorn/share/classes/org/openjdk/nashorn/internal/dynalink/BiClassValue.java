@@ -85,16 +85,22 @@ final class BiClassValue<T> {
      * class loaders are unrelated, the computed value is not cached and will
      * be recomputed on every evaluation.
      * NOTE that while every instance of this class is type-specific, it does
-     * not store a reference to the type Class object itself. BiClassValuesRoot
+     * not store a reference to the type Class object itself, except for the
+     * first named class from the engine's own loader. BiClassValuesRoot
      * creates the association from a type Class object to its BiClassValues'.
      * @param <T> the type of the values
      */
     private static final class BiClassValues<T> {
+        private final Class<?> localType;
         // Object conversions need neither map. Other pairs only populate one direction.
         private volatile Map<Class<?>, T> forward = Collections.emptyMap();
         private volatile Map<Class<?>, T> reverse = Collections.emptyMap();
         private volatile T fromObject;
         private volatile T toObject;
+
+        BiClassValues(final Class<?> localType) {
+            this.localType = localType;
+        }
 
         T getWithObject(final Class<?> source, final Class<?> target, final BiFunction<Class<?>, Class<?>, T> compute) {
             final boolean from = source == Object.class;
@@ -165,8 +171,27 @@ final class BiClassValue<T> {
     // gain a synthetic this$0 reference as that'd cause a memory leak through
     // unwanted anchoring to a GC root when used with system classes.
     private static final class BiClassValuesRoot<T> extends ClassCache<BiClassValues<T>> {
+        private volatile BiClassValues<T> first;
+
         @Override protected BiClassValues<T> computeValue(Class<?> type) {
-            return new BiClassValues<>();
+            return new BiClassValues<>(null);
+        }
+
+        BiClassValues<T> forType(final Class<?> type) {
+            // A named class defined alongside the engine lives as long as its loader.
+            // Avoid a ClassValue entry for the first such class in a short-lived linker.
+            // Hidden classes (and their arrays) have a slash in their runtime name.
+            BiClassValues<T> entry = first;
+            if (entry == null && type.getClassLoader() == BiClassValue.class.getClassLoader()
+                    && type.getName().indexOf('/') < 0) {
+                synchronized (this) {
+                    entry = first;
+                    if (entry == null) {
+                        first = entry = new BiClassValues<>(type);
+                    }
+                }
+            }
+            return entry != null && entry.localType == type ? entry : get(type);
         }
     }
 
@@ -187,26 +212,26 @@ final class BiClassValue<T> {
         // Every class can reference Object. Let the other type own both directions
         // so that Object never has to retain a plugin class or its converter.
         if (c1 == Object.class || c2 == Object.class) {
-            return root.get(c1 == Object.class ? c2 : c1).getWithObject(c1, c2, compute);
+            return root.forType(c1 == Object.class ? c2 : c1).getWithObject(c1, c2, compute);
         }
 
         // A bootstrap source cannot own a non-bootstrap target. Avoid creating
         // a permanently empty forward entry for the source in every linker.
         if (c1.getClassLoader() == null && c2.getClassLoader() != null) {
-            final BiClassValues<T> owner = root.get(c2);
+            final BiClassValues<T> owner = root.forType(c2);
             final T cached = owner.getReverseValue(c1);
             return cached != null ? cached : owner.cache(c1, compute.apply(c1, c2), RetentionDirection.REVERSE);
         }
 
         // Most likely case: it is in the forward map of c1's BiClassValues
-        final BiClassValues<T> cv1 = root.get(c1);
+        final BiClassValues<T> cv1 = root.forType(c1);
         final T v1 = cv1.getForwardValue(c2);
         if (v1 != null) {
             return v1;
         }
 
         // Next likely case: it is in the reverse map of c2's BiClassValues
-        final BiClassValues<T> cv2 = root.get(c2);
+        final BiClassValues<T> cv2 = root.forType(c2);
         final T v2 = cv2.getReverseValue(c1);
         if (v2 != null) {
             return v2;

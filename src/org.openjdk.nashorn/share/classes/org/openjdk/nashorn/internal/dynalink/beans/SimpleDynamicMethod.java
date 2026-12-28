@@ -73,7 +73,8 @@ import org.openjdk.nashorn.internal.dynalink.CallSiteDescriptor;
  */
 class SimpleDynamicMethod extends SingleDynamicMethod {
     private final MethodHandle target;
-    private final boolean constructor;
+    private final String className;
+    private volatile String signature;
 
     /**
      * Creates a new simple dynamic method, with a name constructed from the class name, method name, and handle
@@ -97,13 +98,22 @@ class SimpleDynamicMethod extends SingleDynamicMethod {
      * @param constructor does this represent a constructor?
      */
     SimpleDynamicMethod(final MethodHandle target, final Class<?> clazz, final String name, final boolean constructor) {
-        super(getName(target, clazz, name, constructor));
+        super(name);
         this.target = target;
-        this.constructor = constructor;
+        // Constructors already carry their full name. Keep only the name,
+        // not an extra reference to the declaring class.
+        this.className = constructor ? null : getClassName(clazz);
     }
 
-    private static String getName(final MethodHandle target, final Class<?> clazz, final String name, final boolean constructor) {
-        return getMethodNameWithSignature(target.type(), constructor ? name : getClassAndMethodName(clazz, name), !constructor);
+    @Override
+    String getName() {
+        // Introspection registers every member, but only diagnostics need signatures.
+        String result = signature;
+        if (result == null) {
+            final String name = isConstructor() ? super.getName() : className + "." + super.getName();
+            signature = result = getMethodNameWithSignature(target.type(), name, !isConstructor());
+        }
+        return result;
     }
 
     @Override
@@ -123,6 +133,6 @@ class SimpleDynamicMethod extends SingleDynamicMethod {
 
     @Override
     boolean isConstructor() {
-        return constructor;
+        return className == null;
     }
 }
