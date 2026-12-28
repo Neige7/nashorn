@@ -104,22 +104,24 @@ final class BiClassValue<T> extends ClassCache<BiClassValue.BiClassValues<T>> {
                 return cached;
             }
             // As with the maps, compute outside the lock. A converter can re-enter linkage.
-            final T value = compute.apply(source, target);
+            return cacheWithObject(from, compute.apply(source, target));
+        }
+
+        // Keep synchronization out of the frequently inlined lookup.
+        private synchronized T cacheWithObject(final boolean from, final T value) {
             if (value == null) {
                 return null;
             }
-            synchronized (this) {
-                if (from) {
-                    if (fromObject == null) {
-                        fromObject = value;
-                    }
-                    return fromObject;
+            if (from) {
+                if (fromObject == null) {
+                    fromObject = value;
                 }
-                if (toObject == null) {
-                    toObject = value;
-                }
-                return toObject;
+                return fromObject;
             }
+            if (toObject == null) {
+                toObject = value;
+            }
+            return toObject;
         }
 
         T getForwardValue(final Class<?> c) {

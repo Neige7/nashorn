@@ -46,6 +46,8 @@
 
 [15.11.7 无自定义工厂的首次转换与链接器创建对照](results/plain.md)
 
+[15.11.8 混合调用中的缓存命中与首次转换复测](results/lookup.md)
+
 基准工具用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表。与历史结果对照时请用同一套基准重新测量双方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar` 后，可切换至任一测试 JDK。所有版本都使用 `working`。复测 15.10.5 等旧快照的独立兼容包时，在快照目录额外执行 `jar-java8`，再给该提交哈希追加 `-java8`。
@@ -220,7 +222,7 @@ for i in 1 2 3 4; do
 done
 ```
 
-## 15.11.3 至 15.11.7 链接器和交替执行复跑
+## 15.11.3 至 15.11.8 链接器和交替执行复跑
 
 在 Windows Git Bash 中按上文准备引擎和基准。用 JDK 21 编译下面的四个文件。复测旧主线时，将四个文件副本中的 `org.openjdk.nashorn.internal.dynalink` 改成 `jdk.dynalink`，用 `--release 11` 编译到另一个目录，并替换引擎路径和 `linker.class`。JDK 11 的直接基准额外传 `--limit-modules java.se,jdk.dynalink,jdk.unsupported,jdk.management`。
 
@@ -328,6 +330,19 @@ java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" bench.ConversionA
 ```
 
 `firstCast` 包含新建链接器和首次从 `Object` 转换，轮换四个目标类。JMH 将基准放在应用加载器上，同线程探针使用独立加载器，身份句柄的适配路径有差异，耗时只在各自组内比较。`mixed` 对每批 128 个新链接器依次引入五种来源，目标类固定。用 `first_B / batch` 观察每一步的分配，包括缓存扩容。此模式与默认轮换四类的探针分开比较。
+
+### 15.11.8 混合转换
+
+先按上文编译四个直接基准，再编译混合探针。对每版使用相同的探针和处理器分配，每轮更换版本顺序。探针在一个 JVM 中轮换七个操作，使缓存命中、插件查询和首次转换共用编译时的调用统计。
+
+```bash
+javac --release 8 -proc:none -cp "build/perf/pairs;$cp" -d build/perf/pairs \
+    test/performance/dynalink/MixedConversionProbe.java
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" \
+    -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker bench.MixedConversionProbe
+```
+
+每个操作预热 21 轮，测量 28 轮，每轮至少 50 ms。分别累加同一 JVM 同一操作的 `total_ns`、`cpu_ns`、`total_B`，再除以 `operations` 的总和。计时含每批 128 个结果的数组写入。按相同操作比较不同引擎版本，绝对耗时与单项 JMH 分开报告。
 
 ## 15.11.2 首次转换与动态导入复跑
 
