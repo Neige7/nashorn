@@ -86,8 +86,8 @@ final class TypeConverterFactory {
     private final ConversionComparator[] comparators;
     private final MethodTypeConversionStrategy autoConversionStrategy;
 
-    private final BiClassValue<MethodHandle> converterMap;
-    private final BiClassValue<MethodHandle> converterIdentityMap;
+    private final BiClassValue<Conversion> converterMap;
+    private final BiClassValue<MethodHandle> identityMap;
     private final BiClassValue<Boolean> canConvert;
 
     /**
@@ -118,7 +118,7 @@ final class TypeConverterFactory {
             comparators = NO_COMPARATORS;
             converterMap = null;
             canConvert = null;
-            converterIdentityMap = BiClassValue.computing((sourceType, targetType) ->
+            identityMap = BiClassValue.computing((sourceType, targetType) ->
                     adaptIdentity(MethodType.methodType(targetType, sourceType)));
             return;
         }
@@ -141,18 +141,10 @@ final class TypeConverterFactory {
             }
         }
 
-        final BiClassValue<MethodHandle> converterMap = BiClassValue.computing(
-            (sourceType, targetType) -> createConverter(sourceType, targetType, factories));
-
-        converterIdentityMap = BiClassValue.computing((sourceType, targetType) -> {
-            if(!canAutoConvert(sourceType, targetType)) {
-                final MethodHandle converter = getCacheableTypeConverter(sourceType, targetType, converterMap);
-                if(converter != IDENTITY_CONVERSION) {
-                    return converter;
-                }
-            }
-            return adaptIdentity(MethodType.methodType(targetType, sourceType));
-        });
+        identityMap = null;
+        final BiClassValue<Conversion> converterMap = BiClassValue.computing((sourceType, targetType) ->
+                new Conversion(canAutoConvert(sourceType, targetType) ? null
+                        : createConverter(sourceType, targetType, factories)));
 
         canConvert = BiClassValue.computing(
             (sourceType, targetType) -> getTypeConverterNull(sourceType, targetType, converterMap) != null);
@@ -299,24 +291,43 @@ final class TypeConverterFactory {
         return TypeUtilities.isMethodInvocationConvertible(fromType, toType);
     }
 
-    /*private*/ static MethodHandle getCacheableTypeConverterNull(final Class<?> sourceType, final Class<?> targetType, final BiClassValue<MethodHandle> converterMap) {
-        final MethodHandle converter = getCacheableTypeConverter(sourceType, targetType, converterMap);
-        return converter == IDENTITY_CONVERSION ? null : converter;
+    // Keep the factory result and the fallback in one entry owned by the same
+    // type. A later getTypeConverter must not turn a miss into a custom
+    // conversion for canConvert or asType.
+    private static final class Conversion {
+        private final boolean custom;
+        private volatile MethodHandle handle;
+
+        Conversion(final MethodHandle converter) {
+            custom = converter != null;
+            handle = converter;
+        }
+
+        MethodHandle get(final Class<?> source, final Class<?> target) {
+            final MethodHandle existing = handle;
+            if (existing != null) {
+                return existing;
+            }
+            final MethodHandle adapted = adaptIdentity(MethodType.methodType(target, source));
+            synchronized (this) {
+                if (handle == null) {
+                    handle = adapted;
+                }
+                return handle;
+            }
+        }
     }
 
-    /*private*/ static MethodHandle getTypeConverterNull(final Class<?> sourceType, final Class<?> targetType, final BiClassValue<MethodHandle> converterMap) {
+    private static MethodHandle getTypeConverterNull(final Class<?> sourceType, final Class<?> targetType, final BiClassValue<Conversion> converterMap) {
         if (converterMap == null) {
             return null;
         }
         try {
-            return getCacheableTypeConverterNull(sourceType, targetType, converterMap);
+            final Conversion conversion = converterMap.get(sourceType, targetType);
+            return conversion.custom ? conversion.handle : null;
         } catch(final NotCacheableConverter e) {
             return e.converter;
         }
-    }
-
-    /*private*/ static MethodHandle getCacheableTypeConverter(final Class<?> sourceType, final Class<?> targetType, final BiClassValue<MethodHandle> converterMap) {
-        return converterMap.get(sourceType, targetType);
     }
 
     /**
@@ -330,7 +341,8 @@ final class TypeConverterFactory {
      */
     MethodHandle getTypeConverter(final Class<?> sourceType, final Class<?> targetType) {
         try {
-            return converterIdentityMap.get(sourceType, targetType);
+            return converterMap == null ? identityMap.get(sourceType, targetType)
+                    : converterMap.get(sourceType, targetType).get(sourceType, targetType);
         } catch(final NotCacheableConverter e) {
             return e.converter;
         }
@@ -363,8 +375,7 @@ final class TypeConverterFactory {
             for(int i = factories.length; i-- > 0;) {
                 final GuardedInvocation next = factories[i].convertToType(sourceType, targetType, lookupSupplier);
                 if(next != null) {
-                    // A miss only needs the sentinel. getTypeConverter adapts the
-                    // identity itself, and asType/canConvert don't need it at all.
+                    // Only getTypeConverter needs an adapted identity on a miss.
                     if (last == null) {
                         identity = adaptIdentity(type);
                         last = identity;
@@ -381,7 +392,7 @@ final class TypeConverterFactory {
         }
 
         if(last == identity) {
-            return IDENTITY_CONVERSION;
+            return null;
         }
         if(!lookupSupplier.returnedLookup) {
             return last;

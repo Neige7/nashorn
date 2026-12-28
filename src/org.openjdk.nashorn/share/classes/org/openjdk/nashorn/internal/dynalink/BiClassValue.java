@@ -72,7 +72,7 @@ final class BiClassValue<T> {
     /**
      * A type-specific map that stores the values specific to pairs of types
      * which include its class in one of the positions of the pair. Conversions
-     * to and from Object have dedicated slots. All other pairs use at most
+     * to and from Object and the first reverse pair have dedicated slots. Other pairs use at most
      * two maps named "forward" and "reverse". A BiClassValues
      * for class C1 can store values for (C1, Cy) in its forward map as well
      * as values for (Cx, C1) in its reverse map. The reason for this scheme
@@ -95,6 +95,10 @@ final class BiClassValue<T> {
         // Object conversions need neither map. Other pairs only populate one direction.
         private volatile Map<Class<?>, T> forward = Collections.emptyMap();
         private volatile Map<Class<?>, T> reverse = Collections.emptyMap();
+        // Most plugin targets have a single parent-loaded source. Publish its
+        // immutable key with the volatile value, keeping both on the target.
+        private Class<?> firstSource;
+        private volatile T fromFirst;
         private volatile T fromObject;
         private volatile T toObject;
 
@@ -132,16 +136,27 @@ final class BiClassValue<T> {
         }
 
         T getReverseValue(final Class<?> c) {
-            return reverse.get(c);
+            final T value = fromFirst;
+            return value != null && firstSource == c ? value : reverse.get(c);
         }
 
         synchronized T cache(final Class<?> c, final T value, final RetentionDirection direction) {
             if (value == null) {
                 return null;
             }
+            final boolean isForward = direction == RetentionDirection.FORWARD;
+            if (!isForward) {
+                if (fromFirst == null) {
+                    firstSource = c;
+                    fromFirst = value;
+                    return value;
+                }
+                if (firstSource == c) {
+                    return fromFirst;
+                }
+            }
             // Only writers take this lock. Publish immutable singletons until a
             // second distinct key needs a concurrent map for lock-free readers.
-            final boolean isForward = direction == RetentionDirection.FORWARD;
             final Map<Class<?>, T> map = isForward ? forward : reverse;
             if (map instanceof ConcurrentMap) {
                 final T prior = map.putIfAbsent(c, value);

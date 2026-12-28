@@ -170,16 +170,25 @@ public class DynamicLinkerFactoryTest {
         factory.setFallbackLinkers();
         final Object value = new ArrayList<Object>() { private static final long serialVersionUID = 1L; };
         final Class<?> type = value.getClass();
+        final MethodHandle identity = MethodHandles.identity(type);
+        factory.setAutoConversionStrategy((handle, requested) -> {
+            // An adapted fallback must not be installed as a custom filter.
+            Assert.assertSame(handle, identity);
+            return handle;
+        });
         final Class<?>[] parents = {Serializable.class, List.class, Cloneable.class};
         for (int round = 1; round <= 2; round++) {
             final LinkerServices services = factory.createLinker().getLinkerServices();
             final MethodHandle[] down = new MethodHandle[parents.length];
             final MethodHandle[] up = new MethodHandle[parents.length];
             for (int i = 0; i < parents.length; i++) {
+                if (round == 2) {
+                    Assert.assertFalse(services.canConvert(parents[i], type));
+                }
                 down[i] = services.getTypeConverter(parents[i], type);
                 up[i] = services.getTypeConverter(type, parents[i]);
             }
-            // Exercise both maps after the second pair has replaced the singleton.
+            // Revisit the inline and mapped pairs in both lookup orders.
             for (int i = 0; i < parents.length; i++) {
                 Assert.assertFalse(services.canConvert(parents[i], type));
                 Assert.assertTrue(services.canConvert(type, parents[i]));
@@ -187,6 +196,7 @@ public class DynamicLinkerFactoryTest {
                 Assert.assertSame(services.getTypeConverter(type, parents[i]), up[i]);
                 Assert.assertSame(down[i].invoke(value), value);
                 Assert.assertSame(up[i].invoke(value), value);
+                Assert.assertSame(services.asType(identity, down[i].type()).invoke(value), value);
             }
             Assert.assertEquals(linker.requests, round * parents.length);
         }
@@ -390,6 +400,9 @@ public class DynamicLinkerFactoryTest {
     @Test
     public void concurrentConverterPublication() throws Throwable {
         final CyclicBarrier entered = new CyclicBarrier(2);
+        final Object plugin = java.lang.reflect.Proxy.newProxyInstance(new ClassLoader(null) {},
+                new Class<?>[] {Runnable.class}, (proxy, method, args) -> null);
+        final Class<?> pluginType = plugin.getClass();
         class Conversions implements GuardingDynamicLinker, GuardingTypeConverterFactory {
             @Override
             public GuardedInvocation getGuardedInvocation(final LinkRequest request, final LinkerServices services) {
@@ -399,6 +412,10 @@ public class DynamicLinkerFactoryTest {
             @Override
             public GuardedInvocation convertToType(final Class<?> source, final Class<?> target,
                     final Supplier<MethodHandles.Lookup> lookup) throws Exception {
+                if (source == Serializable.class && target == pluginType) {
+                    entered.await(10, TimeUnit.SECONDS);
+                    return null;
+                }
                 if (source != Number.class || target != Integer.class) {
                     return null;
                 }
@@ -429,6 +446,14 @@ public class DynamicLinkerFactoryTest {
             Assert.assertTrue(first.get(20, TimeUnit.SECONDS));
             Assert.assertTrue(second.get(20, TimeUnit.SECONDS));
             Assert.assertEquals((int)fresh.getTypeConverter(Number.class, Integer.class).invoke(42L), 17);
+            final Callable<MethodHandle> read = () -> services.getTypeConverter(Serializable.class, pluginType);
+            final Future<MethodHandle> left = pool.submit(read);
+            final Future<MethodHandle> right = pool.submit(read);
+            final MethodHandle fallback = left.get(20, TimeUnit.SECONDS);
+            Assert.assertSame(right.get(20, TimeUnit.SECONDS), fallback);
+            Assert.assertSame(read.call(), fallback);
+            Assert.assertSame(fallback.invoke(plugin), plugin);
+            Assert.assertFalse(services.canConvert(Serializable.class, pluginType));
         } finally {
             pool.shutdownNow();
         }

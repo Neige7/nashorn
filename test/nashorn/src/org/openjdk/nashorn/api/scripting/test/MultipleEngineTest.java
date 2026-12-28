@@ -63,6 +63,7 @@ import org.openjdk.nashorn.internal.dynalink.StandardOperation;
 import org.openjdk.nashorn.internal.dynalink.linker.GuardedInvocation;
 import org.openjdk.nashorn.internal.dynalink.linker.LinkerServices;
 import org.openjdk.nashorn.internal.dynalink.support.SimpleRelinkableCallSite;
+import org.openjdk.nashorn.internal.runtime.linker.Bootstrap;
 import org.testng.annotations.Test;
 
 /**
@@ -175,6 +176,9 @@ public class MultipleEngineTest {
                     .getDeclaredConstructor().newInstance();
             assertSame(factory.getClass().getClassLoader(), loader);
             final ScriptEngine engine = factory.getScriptEngine();
+            // This parent-loaded class outlives the bundled engine, unlike its bean linker.
+            engine.put("hostPerson", new Person(42));
+            assertEquals(engine.eval("hostPerson.id + hostPerson.id === 84"), true);
             assertEquals(engine.eval("var a = new java.util.ArrayList(); a.add('ok');" +
                     "var f = new java.util.function.Supplier(function() { return a.get(0) });" +
                     "f.get().length === 2"), true);
@@ -219,6 +223,10 @@ public class MultipleEngineTest {
         final MethodHandle liveCast = services.getTypeConverter(Object.class, liveType);
         awaitUnload(queue, cachePluginCast(queue, services, liveType), "cached plugin converter");
         assertSame(services.getTypeConverter(Object.class, liveType), liveCast);
+        final LinkerServices nashorn = Bootstrap.createDynamicLinker(null, 8).getLinkerServices();
+        final MethodHandle fromHost = nashorn.getTypeConverter(java.io.Serializable.class, liveType);
+        awaitUnload(queue, cachePluginCast(queue, nashorn, liveType), "plugin converter with Nashorn factories");
+        assertSame(nashorn.getTypeConverter(java.io.Serializable.class, liveType), fromHost);
         final MethodHandle guard = MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class);
         factory.setPrioritizedLinker((request, linkerServices) -> new GuardedInvocation(MethodHandles.identity(Object.class), guard));
         factory.setUnstableRelinkThreshold(1);
@@ -287,9 +295,11 @@ public class MultipleEngineTest {
         // Warm both ordinary maps and cross two unrelated loaders with the same binary name.
         final MethodHandle fromHost = services.getTypeConverter(java.io.Serializable.class, type);
         final MethodHandle toHost = services.getTypeConverter(type, java.io.Serializable.class);
-        // Promote both singleton entries while their owning plugin is still live.
+        // Fill the first reverse slot and promote both maps while the plugin is still live.
         assertSame(services.getTypeConverter(Cloneable.class, type).type().returnType(), type);
         assertSame(services.getTypeConverter(type, Cloneable.class).type().parameterType(0), type);
+        assertSame(services.getTypeConverter(Comparable.class, type).type().returnType(), type);
+        assertFalse(services.canConvert(java.io.Serializable.class, type));
         assertSame(services.getTypeConverter(java.io.Serializable.class, type), fromHost);
         assertSame(services.getTypeConverter(type, java.io.Serializable.class), toHost);
         assertSame(services.getTypeConverter(liveType, type).type().returnType(), type);

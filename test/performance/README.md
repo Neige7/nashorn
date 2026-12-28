@@ -42,6 +42,8 @@
 
 [15.11.5 新建工厂、并发加载引擎和插件内存](results/fresh.md)
 
+[15.11.6 插件转换缓存、首次转换的线程 CPU 与 JDK 25 重链接](results/hits.md)
+
 基准工具用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表。与历史结果对照时请用同一套基准重新测量双方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar` 后，可切换至任一测试 JDK。所有版本都使用 `working`。复测 15.10.5 等旧快照的独立兼容包时，在快照目录额外执行 `jar-java8`，再给该提交哈希追加 `-java8`。
@@ -216,7 +218,7 @@ for i in 1 2 3 4; do
 done
 ```
 
-## 15.11.3 至 15.11.5 链接器和交替执行复跑
+## 15.11.3 至 15.11.6 链接器和交替执行复跑
 
 在 Windows Git Bash 中按上文准备引擎和基准。用 JDK 21 编译下面的四个文件。复测旧主线时，将四个文件副本中的 `org.openjdk.nashorn.internal.dynalink` 改成 `jdk.dynalink`，用 `--release 11` 编译到另一个目录，并替换引擎路径和 `linker.class`。JDK 11 的直接基准额外传 `--limit-modules java.se,jdk.dynalink,jdk.unsupported,jdk.management`。
 
@@ -288,6 +290,19 @@ for probe in createWithFreshFactory freshSerializablePluginCast firstSerializabl
         bench.RelinkProbe build/perf/main build/perf/pairs main "$before" "$engine"
 done
 ```
+
+15.11.6 用 `before` 指向 15.11.5，`engine` 指向 15.11.6。对 `cachedSerializablePluginCast`、`firstSerializablePluginCast`、`cachedCanConvert` 和 `relink`，同一进程各加载两个优化前和两个优化后副本，六种排列各启动一个 JVM。将同一版本的两个副本分别计时，可以直接估计同版本之间的波动。再按上面的三版本命令跑六种排列，核对旧主线。
+
+单独测一个版本时，最后只传一个 JAR 或 `main`。默认预热 40 轮、记录 30 轮，每轮至少 100 ms。以下 JDK 25 长测记录 120 轮，按每 30 轮一个区间分别汇总。将探针名和 JDK 换成 JDK 8 的 `cachedSerializablePluginCast` 或 JDK 17 的 `firstSerializablePluginCast` 时，去掉编译日志参数。
+
+```bash
+java -Xms512m -Xmx512m -XX:+UseG1GC -Dprobe=relink -Dprobe.rounds=120 \
+    -Xlog:jit+compilation=debug:file=build/perf/relink-%p.log \
+    -cp 'build/perf/probe;build/perf/harness/dependency/*;build/nashorn/dependencies/9.11.1/*' \
+    bench.RelinkProbe build/perf/main build/perf/pairs "$engine"
+```
+
+JDK 25 的对照组额外使用 `-XX:TieredStopAtLevel=1`。另对 `LinkBenchmark.readOne`、`readFour` 和 `relink` 各自运行 JMH，给 fork 传入 `-Xlog:dependencies=debug:file=build/perf/dependencies-%p.log`。在日志中统计 `Failed dependency of type call_site_target_value` 和指向 `SimpleRelinkableCallSite` 的 `witness`。这些参数只用于定位原因。
 
 复核 JDK 8 的内联差异时，用下节的编译日志方式跑 `scriptExtensionOverloaded`。只在诊断用的 JMH fork 中传入以下两项，分别把 `inline` 换成 `dontinline` 可构造四个组合。由 `LogCompilation` 中的 `call` 方法编号和紧随的 `inline_success`、`inline_fail` 确认实际决策。正常基准不传这些选项。
 

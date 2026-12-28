@@ -12,7 +12,7 @@ import java.net.URLClassLoader;
 /** Alternate isolated copies of the relink or conversion benchmarks on one thread. */
 public final class RelinkProbe {
     public static void main(String[] args) throws Throwable {
-        if (args.length < 4) throw new IllegalArgumentException("platformClasses privateClasses (main|jar) ...");
+        if (args.length < 3) throw new IllegalArgumentException("platformClasses privateClasses (main|jar) ...");
         String method = System.getProperty("probe", "relink");
         boolean relink = method.equals("relink");
         boolean canConvert = method.equals("createAndCanConvert") || method.equals("cachedCanConvert");
@@ -55,7 +55,8 @@ public final class RelinkProbe {
                 }
             }
             System.out.println("round,position,engine,operations,total_ns,cpu_ns,total_B");
-            for (int round = -40; round < 30; round++) {
+            int rounds = Integer.getInteger("probe.rounds", 30);
+            for (int round = -40; round < rounds; round++) {
                 for (int pos = 0; pos < count; pos++) {
                     int i = Math.floorMod(pos + round, count);
                     MethodHandle call = calls[i];

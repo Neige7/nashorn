@@ -47,7 +47,9 @@ public abstract class ClassCache<T> {
             local = new ClassValue<T>() {
                 @Override
                 protected T computeValue(final Class<?> type) {
-                    return ClassCache.this.computeValue(type);
+                    // Walk the loader chain only on a miss. A null marker on a
+                    // parent class cannot retain the engine or its cached value.
+                    return isHostClass(type) ? null : ClassCache.this.computeValue(type);
                 }
             };
         }
@@ -64,9 +66,13 @@ public abstract class ClassCache<T> {
     protected abstract T computeValue(Class<?> type);
 
     public final T get(final Class<?> type) {
-        if (!isHostClass(type)) {
+        // Bootstrap classes can go straight to the host map for a non-bootstrap engine.
+        if (OWNER == null || type.getClassLoader() != null) {
             final ClassValue<T> cache = local;
-            return (cache == null ? initLocal() : cache).get(type);
+            final T value = (cache == null ? initLocal() : cache).get(type);
+            if (value != null) {
+                return value;
+            }
         }
         final ConcurrentMap<Class<?>, T> cache = host;
         final ConcurrentMap<Class<?>, T> map = cache == null ? initHost() : cache;
