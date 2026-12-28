@@ -299,6 +299,9 @@ public class MultipleEngineTest {
         assertSame(services.getTypeConverter(Cloneable.class, type).type().returnType(), type);
         assertSame(services.getTypeConverter(type, Cloneable.class).type().parameterType(0), type);
         assertSame(services.getTypeConverter(Comparable.class, type).type().returnType(), type);
+        assertSame(services.getTypeConverter(type, Comparable.class).type().parameterType(0), type);
+        assertSame(services.getTypeConverter(Object.class, type), cast);
+        assertSame(services.getTypeConverter(type, Object.class), reverse);
         assertFalse(services.canConvert(java.io.Serializable.class, type));
         assertSame(services.getTypeConverter(java.io.Serializable.class, type), fromHost);
         assertSame(services.getTypeConverter(type, java.io.Serializable.class), toHost);

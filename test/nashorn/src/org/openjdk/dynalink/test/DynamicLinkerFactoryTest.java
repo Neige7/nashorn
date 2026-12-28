@@ -136,6 +136,23 @@ public class DynamicLinkerFactoryTest {
         Assert.assertSame(services.getTypeConverter(Number.class, Integer.class), cast);
         Assert.assertEquals((int)cast.invoke(42), 42);
         Assert.assertFalse(services.canConvert(Number.class, Integer.class));
+        // Mix Object with several parent-loaded sources and their inverses on one local class.
+        final Object value = new ArrayList<Object>() { private static final long serialVersionUID = 1L; };
+        final Class<?> type = value.getClass();
+        final Class<?>[] sources = {Object.class, Serializable.class, List.class, Cloneable.class, java.util.RandomAccess.class};
+        final MethodHandle[] casts = new MethodHandle[sources.length];
+        for (int i = 0; i < sources.length; i++) {
+            casts[i] = services.getTypeConverter(sources[i], type);
+        }
+        for (int i = sources.length - 1; i >= 0; i--) {
+            final Class<?> source = sources[i];
+            final MethodHandle reverse = services.getTypeConverter(type, source);
+            Assert.assertEquals(reverse.type(), MethodType.methodType(source, type));
+            Assert.assertSame(reverse.invoke(value), value);
+            Assert.assertSame(services.getTypeConverter(source, type), casts[i]);
+            Assert.assertEquals(casts[i].type(), MethodType.methodType(type, source));
+            Assert.assertSame(casts[i].invoke(value), value);
+        }
         final MethodHandle adapted = services.asType(MethodHandles.identity(String.class),
                 MethodType.methodType(String.class, Object.class));
         Assert.assertEquals(adapted.invoke(new Object()), "adapted");
@@ -454,6 +471,16 @@ public class DynamicLinkerFactoryTest {
             Assert.assertSame(read.call(), fallback);
             Assert.assertSame(fallback.invoke(plugin), plugin);
             Assert.assertFalse(services.canConvert(Serializable.class, pluginType));
+            // Occupy the first reverse slot before racing to publish an additional pair.
+            final MethodHandle initial = fresh.getTypeConverter(Runnable.class, pluginType);
+            final Callable<MethodHandle> additional = () -> fresh.getTypeConverter(Serializable.class, pluginType);
+            final Future<MethodHandle> x = pool.submit(additional);
+            final Future<MethodHandle> y = pool.submit(additional);
+            final MethodHandle published = x.get(20, TimeUnit.SECONDS);
+            Assert.assertSame(y.get(20, TimeUnit.SECONDS), published);
+            Assert.assertSame(additional.call(), published);
+            Assert.assertSame(fresh.getTypeConverter(Runnable.class, pluginType), initial);
+            Assert.assertSame(published.invoke(plugin), plugin);
         } finally {
             pool.shutdownNow();
         }

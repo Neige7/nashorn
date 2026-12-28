@@ -15,8 +15,10 @@ public final class RelinkProbe {
         if (args.length < 3) throw new IllegalArgumentException("platformClasses privateClasses (main|jar) ...");
         String method = System.getProperty("probe", "relink");
         boolean relink = method.equals("relink");
+        boolean cast = method.equals("firstCast");
         boolean canConvert = method.equals("createAndCanConvert") || method.equals("cachedCanConvert");
-        if (!relink && !canConvert && !method.equals("createWithFreshFactory") && !method.equals("freshSerializablePluginCast")
+        if (!relink && !cast && !canConvert && !method.equals("createWithFactory")
+                && !method.equals("createWithFreshFactory") && !method.equals("freshSerializablePluginCast")
                 && !method.equals("firstSerializableCast") && !method.equals("firstSerializablePluginCast")
                 && !method.equals("cachedSerializablePluginCast")) {
             throw new IllegalArgumentException(method);
@@ -39,7 +41,7 @@ public final class RelinkProbe {
                 URLClassLoader loader = loaders[i] = new URLClassLoader(urls, RelinkProbe.class.getClassLoader());
                 String linker = (platform ? "jdk" : "org.openjdk.nashorn.internal") + ".dynalink.DynamicLinker";
                 System.setProperty("linker.class", linker);
-                Class<?> type = loader.loadClass(relink ? "bench.LinkBenchmark" : "bench.DecliningBenchmark");
+                Class<?> type = loader.loadClass(relink || cast ? "bench.LinkBenchmark" : "bench.DecliningBenchmark");
                 if (type.getClassLoader() != loader || !platform && loader.loadClass(linker).getClassLoader() != loader) {
                     throw new AssertionError("Keep benchmark classes and engines off the host class path");
                 }

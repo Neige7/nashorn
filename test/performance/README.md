@@ -44,6 +44,8 @@
 
 [15.11.6 插件转换缓存、首次转换的线程 CPU 与 JDK 25 重链接](results/hits.md)
 
+[15.11.7 无自定义工厂的首次转换与链接器创建对照](results/plain.md)
+
 基准工具用 JDK 21 构建，输出 Java 8 字节码。脚本引擎由独立版工厂显式创建。导入基准使用所有测试 JDK 共有的固定包列表。与历史结果对照时请用同一套基准重新测量双方。
 
 在 JDK 21 上执行 `bash test/performance/prepare.sh` 和 `ant -f make/nashorn/build.xml jar` 后，可切换至任一测试 JDK。所有版本都使用 `working`。复测 15.10.5 等旧快照的独立兼容包时，在快照目录额外执行 `jar-java8`，再给该提交哈希追加 `-java8`。
@@ -218,7 +220,7 @@ for i in 1 2 3 4; do
 done
 ```
 
-## 15.11.3 至 15.11.6 链接器和交替执行复跑
+## 15.11.3 至 15.11.7 链接器和交替执行复跑
 
 在 Windows Git Bash 中按上文准备引擎和基准。用 JDK 21 编译下面的四个文件。复测旧主线时，将四个文件副本中的 `org.openjdk.nashorn.internal.dynalink` 改成 `jdk.dynalink`，用 `--release 11` 编译到另一个目录，并替换引擎路径和 `linker.class`。JDK 11 的直接基准额外传 `--limit-modules java.se,jdk.dynalink,jdk.unsupported,jdk.management`。
 
@@ -232,7 +234,7 @@ javac --release 8 -cp "$cp" -d build/perf/pairs -processor org.openjdk.jmh.gener
 # 切换至待测 JDK
 java -cp "build/perf/pairs;$cp" -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker \
     org.openjdk.jmh.Main -foe true -prof gc -f 3 -wi 7 -w 400ms -i 7 -r 350ms \
-    '^bench[.].+[.](createLinker|createWithFactory|createWithFreshFactory|createWithFactoryAndRead|createAndCanConvert|cachedCanConvert|createAndRead|firstSerializableCast|firstSerializablePluginCast|cachedSerializablePluginCast|firstPluginCast|cachedCast|linkOnly|relink)$'
+    '^bench[.].+[.](createLinker|createWithFactory|createWithFreshFactory|createWithFactoryAndRead|createAndCanConvert|cachedCanConvert|createAndRead|firstSerializableCast|firstSerializablePluginCast|cachedSerializablePluginCast|firstPluginCast|firstCast|cachedCast|cachedUpcast|linkOnly|relink)$'
 java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" bench.ConversionAllocation
 ```
 
@@ -310,6 +312,22 @@ JDK 25 的对照组额外使用 `-XX:TieredStopAtLevel=1`。另对 `LinkBenchmar
 -XX:CompileCommand=inline,org/openjdk/nashorn/internal/runtime/ScriptRuntime.ADD
 -XX:CompileCommand=inline,org/openjdk/nashorn/internal/runtime/linker/NashornPrimitiveLinker.isJavaScriptPrimitive
 ```
+
+### 15.11.7 无自定义工厂的首次转换
+
+用上面的方式编译基准。将 `before` 指向 15.11.6，`engine` 指向 15.11.7。JDK 8 测 `createWithFactory`，JDK 24 测 `firstCast`。独立测试每轮交换两个版本的先后顺序，重复十轮。同线程测试将两个版本各两份的六种排列分别放进独立 JVM。
+
+```bash
+method=firstCast
+java -cp "build/perf/pairs;$cp" -Dlinker.class=org.openjdk.nashorn.internal.dynalink.DynamicLinker \
+    org.openjdk.jmh.Main -foe true -prof gc -f 1 -wi 8 -w 500ms -i 9 -r 400ms "^bench[.].+[.]${method}$"
+java -Xms512m -Xmx512m -XX:+UseG1GC -Dprobe="$method" \
+    -cp 'build/perf/probe;build/perf/harness/dependency/*;build/nashorn/dependencies/9.11.1/*' \
+    bench.RelinkProbe build/perf/main build/perf/pairs "$before" "$engine" "$engine" "$before"
+java -Xms512m -Xmx512m -XX:+UseG1GC -cp "build/perf/pairs;$cp" bench.ConversionAllocation mixed
+```
+
+`firstCast` 包含新建链接器和首次从 `Object` 转换，轮换四个目标类。JMH 将基准放在应用加载器上，同线程探针使用独立加载器，身份句柄的适配路径有差异，耗时只在各自组内比较。`mixed` 对每批 128 个新链接器依次引入五种来源，目标类固定。用 `first_B / batch` 观察每一步的分配，包括缓存扩容。此模式与默认轮换四类的探针分开比较。
 
 ## 15.11.2 首次转换与动态导入复跑
 

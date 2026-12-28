@@ -1,0 +1,9 @@
+jdk,engine,mode,compilation,inlined,rejected,removed_arrays,removed_handles,create_B,first_B,cached_B
+21.0.7,before,0,683,1,0,1,1,1112.0,680.0,0.0
+21.0.7,before,1,684,1,0,1,1,1112.0,680.0,0.0
+21.0.7,before,dontinline,684,0,1,0,0,1112.0,744.0,0.0
+21.0.7,before,inline,722,1,0,1,1,1032.0,656.0,0.0
+21.0.7,after,0,710,0,1,0,0,1096.0,736.0,0.0
+21.0.7,after,1,710,0,1,0,0,1096.0,736.0,0.0
+21.0.7,after,dontinline,680,0,1,0,0,1096.0,736.0,0.0
+21.0.7,after,inline,718,1,0,1,1,1016.0,648.0,0.0

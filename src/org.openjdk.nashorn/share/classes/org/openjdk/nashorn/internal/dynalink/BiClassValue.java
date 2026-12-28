@@ -44,7 +44,7 @@ import static org.openjdk.nashorn.internal.dynalink.internal.InternalTypeUtiliti
  * (potentially) every pair of types.
  * @param <T> the value to associate with pairs of types.
  */
-final class BiClassValue<T> {
+final class BiClassValue<T> extends ClassCache<BiClassValue.BiClassValues<T>> {
     /**
      * Creates a new BiClassValue that uses the specified binary function to
      * lazily compute the values.
@@ -84,27 +84,18 @@ final class BiClassValue<T> {
      * class, reverse map of C2's BiClassValues is used for storing. If the
      * class loaders are unrelated, the computed value is not cached and will
      * be recomputed on every evaluation.
-     * NOTE that while every instance of this class is type-specific, it does
-     * not store a reference to the type Class object itself, except for the
-     * first named class from the engine's own loader. BiClassValuesRoot
-     * creates the association from a type Class object to its BiClassValues'.
+     * Keep entries static so a class cannot retain the cache or its computation
+     * through an enclosing instance.
      * @param <T> the type of the values
      */
-    private static final class BiClassValues<T> {
-        private final Class<?> localType;
-        // Object conversions need neither map. Other pairs only populate one direction.
-        private volatile Map<Class<?>, T> forward = Collections.emptyMap();
-        private volatile Map<Class<?>, T> reverse = Collections.emptyMap();
+    static final class BiClassValues<T> {
+        private volatile OtherPairs<T> others;
         // Most plugin targets have a single parent-loaded source. Publish its
         // immutable key with the volatile value, keeping both on the target.
         private Class<?> firstSource;
         private volatile T fromFirst;
         private volatile T fromObject;
         private volatile T toObject;
-
-        BiClassValues(final Class<?> localType) {
-            this.localType = localType;
-        }
 
         T getWithObject(final Class<?> source, final Class<?> target, final BiFunction<Class<?>, Class<?>, T> compute) {
             final boolean from = source == Object.class;
@@ -132,20 +123,24 @@ final class BiClassValue<T> {
         }
 
         T getForwardValue(final Class<?> c) {
-            return forward.get(c);
+            final OtherPairs<T> pairs = others;
+            return pairs == null ? null : pairs.get(c, RetentionDirection.FORWARD);
         }
 
         T getReverseValue(final Class<?> c) {
             final T value = fromFirst;
-            return value != null && firstSource == c ? value : reverse.get(c);
+            if (value != null && firstSource == c) {
+                return value;
+            }
+            final OtherPairs<T> pairs = others;
+            return pairs == null ? null : pairs.get(c, RetentionDirection.REVERSE);
         }
 
         synchronized T cache(final Class<?> c, final T value, final RetentionDirection direction) {
             if (value == null) {
                 return null;
             }
-            final boolean isForward = direction == RetentionDirection.FORWARD;
-            if (!isForward) {
+            if (direction == RetentionDirection.REVERSE) {
                 if (fromFirst == null) {
                     firstSource = c;
                     fromFirst = value;
@@ -155,8 +150,42 @@ final class BiClassValue<T> {
                     return fromFirst;
                 }
             }
-            // Only writers take this lock. Publish immutable singletons until a
-            // second distinct key needs a concurrent map for lock-free readers.
+            if (others == null) {
+                others = new OtherPairs<>(c, value, direction);
+                return value;
+            }
+            return others.cache(c, value, direction);
+        }
+    }
+
+    // Keep the two maps off the common path. Store the first additional
+    // pair here instead of allocating a map along with this holder.
+    private static final class OtherPairs<T> {
+        private final Class<?> key;
+        private final T first;
+        private final RetentionDirection firstDirection;
+        private volatile Map<Class<?>, T> forward = Collections.emptyMap();
+        private volatile Map<Class<?>, T> reverse = Collections.emptyMap();
+
+        OtherPairs(final Class<?> key, final T first, final RetentionDirection firstDirection) {
+            this.key = key;
+            this.first = first;
+            this.firstDirection = firstDirection;
+        }
+
+        T get(final Class<?> c, final RetentionDirection direction) {
+            if (c == key && direction == firstDirection) {
+                return first;
+            }
+            return (direction == RetentionDirection.FORWARD ? forward : reverse).get(c);
+        }
+
+        // All writers hold the owning BiClassValues lock. Readers never lock.
+        T cache(final Class<?> c, final T value, final RetentionDirection direction) {
+            if (c == key && direction == firstDirection) {
+                return first;
+            }
+            final boolean isForward = direction == RetentionDirection.FORWARD;
             final Map<Class<?>, T> map = isForward ? forward : reverse;
             if (map instanceof ConcurrentMap) {
                 final T prior = map.putIfAbsent(c, value);
@@ -182,32 +211,31 @@ final class BiClassValue<T> {
         }
     }
 
-    // A named class used for "root" field so it can be static so it doesn't
-    // gain a synthetic this$0 reference as that'd cause a memory leak through
-    // unwanted anchoring to a GC root when used with system classes.
-    private static final class BiClassValuesRoot<T> extends ClassCache<BiClassValues<T>> {
-        private volatile BiClassValues<T> first;
+    // Only this cache needs the key for the first local entry. Publish both
+    // together with the volatile write, just like the first reverse pair.
+    private Class<?> firstType;
+    private volatile BiClassValues<T> first;
 
-        @Override protected BiClassValues<T> computeValue(Class<?> type) {
-            return new BiClassValues<>(null);
-        }
+    @Override protected BiClassValues<T> computeValue(final Class<?> type) {
+        return new BiClassValues<>();
+    }
 
-        BiClassValues<T> forType(final Class<?> type) {
-            // A named class defined alongside the engine lives as long as its loader.
-            // Avoid a ClassValue entry for the first such class in a short-lived linker.
-            // Hidden classes (and their arrays) have a slash in their runtime name.
-            BiClassValues<T> entry = first;
-            if (entry == null && type.getClassLoader() == BiClassValue.class.getClassLoader()
-                    && type.getName().indexOf('/') < 0) {
-                synchronized (this) {
-                    entry = first;
-                    if (entry == null) {
-                        first = entry = new BiClassValues<>(type);
-                    }
+    private BiClassValues<T> forType(final Class<?> type) {
+        // A named class defined alongside the engine lives as long as its loader.
+        // Avoid a ClassValue entry for the first such class in a short-lived linker.
+        // Hidden classes (and their arrays) have a slash in their runtime name.
+        BiClassValues<T> entry = first;
+        if (entry == null && type.getClassLoader() == BiClassValue.class.getClassLoader()
+                && type.getName().indexOf('/') < 0) {
+            synchronized (this) {
+                entry = first;
+                if (entry == null) {
+                    firstType = type;
+                    first = entry = new BiClassValues<>();
                 }
             }
-            return entry != null && entry.localType == type ? entry : get(type);
         }
+        return entry != null && firstType == type ? entry : get(type);
     }
 
     private enum RetentionDirection {
@@ -216,7 +244,6 @@ final class BiClassValue<T> {
         NEITHER
     }
 
-    private final BiClassValuesRoot<T> root = new BiClassValuesRoot<>();
     private final BiFunction<Class<?>, Class<?>, T> compute;
 
     private BiClassValue(final BiFunction<Class<?>, Class<?>, T> compute) {
@@ -227,26 +254,26 @@ final class BiClassValue<T> {
         // Every class can reference Object. Let the other type own both directions
         // so that Object never has to retain a plugin class or its converter.
         if (c1 == Object.class || c2 == Object.class) {
-            return root.forType(c1 == Object.class ? c2 : c1).getWithObject(c1, c2, compute);
+            return forType(c1 == Object.class ? c2 : c1).getWithObject(c1, c2, compute);
         }
 
         // A bootstrap source cannot own a non-bootstrap target. Avoid creating
         // a permanently empty forward entry for the source in every linker.
         if (c1.getClassLoader() == null && c2.getClassLoader() != null) {
-            final BiClassValues<T> owner = root.forType(c2);
+            final BiClassValues<T> owner = forType(c2);
             final T cached = owner.getReverseValue(c1);
             return cached != null ? cached : owner.cache(c1, compute.apply(c1, c2), RetentionDirection.REVERSE);
         }
 
         // Most likely case: it is in the forward map of c1's BiClassValues
-        final BiClassValues<T> cv1 = root.forType(c1);
+        final BiClassValues<T> cv1 = forType(c1);
         final T v1 = cv1.getForwardValue(c2);
         if (v1 != null) {
             return v1;
         }
 
         // Next likely case: it is in the reverse map of c2's BiClassValues
-        final BiClassValues<T> cv2 = root.forType(c2);
+        final BiClassValues<T> cv2 = forType(c2);
         final T v2 = cv2.getReverseValue(c1);
         if (v2 != null) {
             return v2;

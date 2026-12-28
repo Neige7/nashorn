@@ -6,6 +6,8 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 import org.openjdk.nashorn.internal.dynalink.DynamicLinker;
 import org.openjdk.nashorn.internal.dynalink.DynamicLinkerFactory;
@@ -35,6 +37,40 @@ public final class ConversionAllocation {
 
     private static long allocated() {
         return BEAN.getThreadAllocatedBytes(THREAD);
+    }
+
+    // Keep each target signature constant across a batch so we can see when
+    // the per-linker cache allocates storage for another source.
+    private static void mixedSources() throws Throwable {
+        DynamicLinkerFactory factory = new DynamicLinkerFactory();
+        factory.setClassLoader(null);
+        Object value = new ArrayList<Object>() { private static final long serialVersionUID = 1L; };
+        Class<?> target = value.getClass();
+        Class<?>[] sources = {Object.class, Serializable.class, List.class, Cloneable.class, java.util.RandomAccess.class};
+        LinkerServices[] services = new LinkerServices[BATCH];
+        MethodHandle[] handles = new MethodHandle[BATCH];
+        System.out.println("round,source,first_B,batch");
+        for (int round = -240; round < 21; round++) {
+            for (int i = 0; i < BATCH; i++) {
+                services[i] = factory.createLinker().getLinkerServices();
+            }
+            for (Class<?> source : sources) {
+                long sample = allocated();
+                long start = allocated();
+                for (int i = 0; i < BATCH; i++) {
+                    handles[i] = services[i].getTypeConverter(source, target);
+                }
+                long cost = allocated() - start - (start - sample);
+                for (int i = 0; i < BATCH; i++) {
+                    if (handles[i].invoke(value) != value || services[i].getTypeConverter(source, target) != handles[i]) {
+                        throw new AssertionError("Incorrect mixed-source conversion");
+                    }
+                }
+                if (round >= 0) {
+                    System.out.println(round + "," + source.getName() + "," + cost + "," + BATCH);
+                }
+            }
+        }
     }
 
     // Retain every factory and linker across the counters to include their full allocation.
@@ -130,6 +166,10 @@ public final class ConversionAllocation {
 
     public static void main(String[] args) throws Throwable {
         BEAN.setThreadAllocatedMemoryEnabled(true);
+        if (args.length == 1 && args[0].equals("mixed")) {
+            mixedSources();
+            return;
+        }
         if (args.length == 1 && args[0].equals("fresh")) {
             freshFactory();
             return;
