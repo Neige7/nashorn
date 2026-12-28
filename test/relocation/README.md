@@ -15,6 +15,10 @@ ant -k -f test/relocation/build.xml verify
 
 每组的 HTML 和 XML 报告位于 `build/relocation/<组名>/reports/`。下表的数字为 TestNG 方法执行数，不代表断言数量或分支覆盖率。
 
+## 15.11.10 独立插件的 Class.static
+
+`MultipleEngineTest.bundledClassStatic` 使用同一父加载器下的两个独立加载器分别加载待测 JAR。检查同一个 `String.class` 在各自引擎中的包装类型、动态下标、静态方法调用、同名插件类往返，以及切换线程上下文加载器后复用第一份编译脚本。`pluginUnload` 让宿主和插件都访问 `Class.static`，插件回收后再次执行宿主脚本。原包、Maven Shade 和 Gradle Shadow 共用这些断言。详见[复现与验证结果](../performance/results/class-static.md)。
+
 ## 15.11.9 插件类型转换
 
 在原有的 `conversionsWithoutFactories` 中检查 `Object` 到基本类型、`void` 和独立加载器代理类的转换。验证对象身份、空值、错误类型抛出的 `ClassCastException`、失败后复用同一转换器，以及不同链接器之间的隔离。插件卸载测试将最后一次适配指向即将卸载的插件数组类。详见[单核转换与插件回收对照](../performance/results/plugin-cast.md)。

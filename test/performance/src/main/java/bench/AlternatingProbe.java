@@ -6,6 +6,8 @@ import java.lang.management.ManagementFactory;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.concurrent.Callable;
+import javax.script.Compilable;
+import javax.script.CompiledScript;
 import javax.script.ScriptEngine;
 
 /** Compare independent plugin engines in rotating order on one JVM and one thread. */
@@ -13,7 +15,8 @@ public final class AlternatingProbe {
     public static void main(String[] args) throws Throwable {
         if (args.length < 5 || args.length % 2 == 0) throw new IllegalArgumentException("case version jar version jar ...");
         boolean extensions = args[0].equals("scriptExtensionOverloaded");
-        if (!extensions && !args[0].equals("importerMiss64")) throw new IllegalArgumentException(args[0]);
+        boolean classStatic = args[0].equals("classStatic");
+        if (!extensions && !classStatic && !args[0].equals("importerMiss64")) throw new IllegalArgumentException(args[0]);
         int count = (args.length - 1) / 2;
         Thread thread = Thread.currentThread();
         ClassLoader parent = thread.getContextClassLoader();
@@ -35,6 +38,12 @@ public final class AlternatingProbe {
                     ExtensionBenchmark benchmark = new ExtensionBenchmark();
                     benchmark.prepare(args[0], engine.getFactory());
                     calls[i] = benchmark::scriptExtensionOverloaded;
+                } else if (classStatic) {
+                    if (!engine.getFactory().getEngineVersion().equals(args[2 * i + 1])) throw new AssertionError("Wrong engine");
+                    engine.put("klass", String.class);
+                    engine.eval("var expected = Java.type('java.lang.String')");
+                    CompiledScript script = ((Compilable)engine).compile("klass.static === expected");
+                    calls[i] = script::eval;
                 } else {
                     ImportBenchmark benchmark = new ImportBenchmark();
                     benchmark.prepare(args[0], engine);

@@ -61,6 +61,7 @@
 package org.openjdk.nashorn.internal.dynalink.beans;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import org.openjdk.nashorn.internal.dynalink.beans.GuardedInvocationComponent.ValidationType;
 import org.openjdk.nashorn.internal.dynalink.linker.support.Lookup;
@@ -78,7 +79,9 @@ class ClassLinker extends BeanLinker {
         setPropertyGetter("static", FOR_CLASS, ValidationType.EXACT_CLASS);
     }
 
-    private static final MethodHandle FOR_CLASS = Lookup.PUBLIC.findStatic(StaticClass.class,
+    // On JDK 8 and 11 a public lookup can constrain the bootstrap loader to
+    // one plugin's StaticClass return type. Resolve it in this copy of Dynalink.
+    private static final MethodHandle FOR_CLASS = new Lookup(MethodHandles.lookup()).findStatic(StaticClass.class,
             "forClass", MethodType.methodType(StaticClass.class, Class.class));
 
 }

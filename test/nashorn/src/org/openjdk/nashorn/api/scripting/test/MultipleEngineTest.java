@@ -155,11 +155,9 @@ public class MultipleEngineTest {
         }
     }
 
-    // Also exercise a plugin that bundles its own engine, with only ASM shared.
-    private static WeakReference<ClassLoader> runBundledEngine(final ReferenceQueue<ClassLoader> queue) throws Exception {
-        final Class<?> factoryClass = NashornScriptEngineFactory.class;
-        final URL jar = factoryClass.getProtectionDomain().getCodeSource().getLocation();
-        final ClassLoader parent = new ClassLoader(factoryClass.getClassLoader()) {
+    // Hide the host engine while sharing ASM and the test classes.
+    private static ClassLoader bundledParent() {
+        return new ClassLoader(NashornScriptEngineFactory.class.getClassLoader()) {
             @Override
             protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
                 if (name.startsWith("org.openjdk.nashorn.") && !name.contains(".test.")) {
@@ -168,14 +166,63 @@ public class MultipleEngineTest {
                 return super.loadClass(name, resolve);
             }
         };
+    }
+
+    private static URLClassLoader bundledLoader(final ClassLoader parent) {
+        final URL jar = NashornScriptEngineFactory.class.getProtectionDomain().getCodeSource().getLocation();
+        return new URLClassLoader(new URL[] { jar }, parent);
+    }
+
+    private static ScriptEngine bundledEngine(final URLClassLoader loader) throws Exception {
+        final ScriptEngineFactory factory = (ScriptEngineFactory)loader.loadClass(NashornScriptEngineFactory.class.getName())
+                .getDeclaredConstructor().newInstance();
+        assertSame(factory.getClass().getClassLoader(), loader);
+        return factory.getScriptEngine();
+    }
+
+    @Test
+    public void bundledClassStatic() throws Exception {
+        final ClassLoader parent = bundledParent();
         final Thread thread = Thread.currentThread();
         final ClassLoader previous = thread.getContextClassLoader();
-        try (URLClassLoader loader = new URLClassLoader(new URL[] { jar }, parent)) {
+        try (URLClassLoader first = bundledLoader(parent); URLClassLoader second = bundledLoader(parent)) {
+            thread.setContextClassLoader(first);
+            final ScriptEngine a = bundledEngine(first);
+            a.put("klass", String.class);
+            final CompiledScript read = ((Compilable)a).compile("klass.static");
+            final Object stringType = read.eval();
+            assertSame(stringType.getClass().getClassLoader(), first);
+            assertSame(a.eval("Java.type('java.lang.String')"), stringType);
+
+            thread.setContextClassLoader(second);
+            final ScriptEngine b = bundledEngine(second);
+            b.put("klass", String.class);
+            b.put("key", "static");
+            final Object otherType = b.eval("klass.static");
+            assertSame(otherType.getClass().getClassLoader(), second);
+            assertSame(b.eval("klass[key]"), otherType);
+            assertSame(b.eval("klass.static.class"), String.class);
+            b.put("klass", Integer.class);
+            assertEquals(b.eval("klass[key].parseInt('42')"), 42);
+
+            // Reuse the first call site with the other plugin as context loader.
+            assertSame(read.eval(), stringType);
+            a.put("klass", a.getFactory().getClass());
+            b.put("klass", b.getFactory().getClass());
+            assertNotSame(a.get("klass"), b.get("klass"));
+            assertSame(a.eval("klass.static.class"), a.get("klass"));
+            assertSame(b.eval("klass.static.class"), b.get("klass"));
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
+
+    private static WeakReference<ClassLoader> runBundledEngine(final ReferenceQueue<ClassLoader> queue) throws Exception {
+        final Thread thread = Thread.currentThread();
+        final ClassLoader previous = thread.getContextClassLoader();
+        try (URLClassLoader loader = bundledLoader(bundledParent())) {
             thread.setContextClassLoader(loader);
-            final ScriptEngineFactory factory = (ScriptEngineFactory)loader.loadClass(factoryClass.getName())
-                    .getDeclaredConstructor().newInstance();
-            assertSame(factory.getClass().getClassLoader(), loader);
-            final ScriptEngine engine = factory.getScriptEngine();
+            final ScriptEngine engine = bundledEngine(loader);
             // This parent-loaded class outlives the bundled engine, unlike its bean linker.
             engine.put("hostPerson", new Person(42));
             assertEquals(engine.eval("hostPerson.id + hostPerson.id === 84"), true);
@@ -187,6 +234,7 @@ public class MultipleEngineTest {
                     "Java.registerExtension(A, 'answer', function(i) { return inc.applyAsInt(this.get(i).length) })");
             assertEquals(((Compilable)engine).compile(
                     "a.answer(0) === 3 && Java.to([1, 2], 'int[]')[1] === 2").eval(), true);
+            assertEquals(engine.eval("A.class.static === A"), true);
             return new WeakReference<>(loader, queue);
         } finally {
             thread.setContextClassLoader(previous);
@@ -233,7 +281,10 @@ public class MultipleEngineTest {
         final DynamicLinker linker = factory.createLinker();
         awaitUnload(queue, relinkPlugin(queue, factory, linker), "unstable call site and replaced linker");
         assertNotSame(linker.getLinkerServices(), factory.createLinker().getLinkerServices());
-        awaitUnload(queue, runBundledEngine(queue), "bundled engine");
+        final CompiledScript staticType = ((Compilable)live).compile("P.class.static === P");
+        assertEquals(staticType.eval(), true);
+        awaitUnload(queue, runBundledEngine(queue), "bundled engine with Class.static");
+        assertEquals(staticType.eval(), true);
         final NashornScriptEngine engine = (NashornScriptEngine)live;
         final CompiledScript compiled = engine.compile("var held = plugin.extra; plugin.extra() + plugin[key]() + 'x'.tag()");
         awaitUnload(queue, runExtensions(queue, engine, compiled), "unregistered extensions");
